@@ -653,10 +653,10 @@ def is_online():
 
 def wifi_scan():
 	"""(ssid, signal, security) per visible network, strongest first."""
-	run(["nmcli", "device", "wifi", "rescan"])
+	run(["timeout", "5", "nmcli", "device", "wifi", "rescan"])
 	time.sleep(2)
 	networks = {}
-	listing = run(["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "device", "wifi", "list"])
+	listing = run(["timeout", "5", "nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY", "device", "wifi", "list"])
 	for line in listing.stdout.splitlines():
 		# Terse output escapes colons inside SSIDs as \:
 		fields = [part.replace("\\:", ":") for part in re.split(r"(?<!\\):", line)]
@@ -691,7 +691,7 @@ def wifi_connect(ssid, password, security=""):
 		profile_file.write("\n".join(lines) + "\n")
 
 	run(["nmcli", "connection", "reload"])
-	result = run(["nmcli", "connection", "up", "id", ssid])
+	result = run(["timeout", "30", "nmcli", "connection", "up", "id", ssid])
 	if result.returncode == 0:
 		return True, f"Connected to {ssid}"
 	os.remove(path)
@@ -700,7 +700,7 @@ def wifi_connect(ssid, password, security=""):
 
 def wifi_test():
 	"""(passed, message): link is up and the Debian mirror answers over HTTP(S)."""
-	state = run(["nmcli", "-t", "-f", "STATE", "general"]).stdout.strip()
+	state = run(["timeout", "3", "nmcli", "-t", "-f", "STATE", "general"]).stdout.strip()
 	if not state.startswith("connected"):
 		return False, f"Not connected (NetworkManager state: {state or 'unknown'})"
 	code = run(["curl", "-s", "-I", "--max-time", "10", "-o", "/dev/null",
