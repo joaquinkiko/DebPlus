@@ -295,7 +295,7 @@ def detect_boot_mode():
 
 
 def secure_boot_state():
-	return _query(["mokutil", "--sb-state"]).lower()
+	return _query(["timeout", "3", "mokutil", "--sb-state"]).lower()
 
 
 def secure_boot_enabled():
