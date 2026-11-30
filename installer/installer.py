@@ -1033,6 +1033,8 @@ def write_grub_defaults(config: Config):
 	msg("Writing GRUB defaults")
 	splash = " splash" if config.luks else ""
 	resume = f" resume=UUID={_swap_uuid(config)}" if "swap" in config.layout else ""
+	words = {word for entry in config.selected_packages() for word in entry.split()}
+	nvidia_drm = " nvidia-drm.modeset=1" if "nvidia-driver" in words else ""
 	hidden = not config.dual_boot
 	lines = [
 		f'GRUB_DISTRIBUTOR="{PROFILE["PROFILE_NAME"]}"',
@@ -1041,7 +1043,7 @@ def write_grub_defaults(config: Config):
 		f"GRUB_TIMEOUT_STYLE={'hidden' if hidden else 'menu'}",
 		"GRUB_GFXMODE=auto",
 		"GRUB_GFXPAYLOAD_LINUX=keep",
-		f'GRUB_CMDLINE_LINUX_DEFAULT="quiet{splash}{resume}"',
+		f'GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 systemd.show_status=false{splash}{resume}{nvidia_drm}"',
 		'GRUB_CMDLINE_LINUX=""',
 	]
 	if config.dual_boot:
