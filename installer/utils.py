@@ -646,7 +646,7 @@ def apply_keymap(layout):
 # ── Network ────────────────────────────────────────────────────────────
 
 def is_online():
-	if run(["nmcli", "-t", "-f", "CONNECTIVITY", "general"]).stdout.strip() == "full":
+	if run(["timeout", "3", "nmcli", "-t", "-f", "CONNECTIVITY", "general"]).stdout.strip() == "full":
 		return True
 	return run("ping -c 1 -W 1 1.1.1.1").returncode == 0
 
