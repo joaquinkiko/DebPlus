@@ -389,7 +389,7 @@ write_grub_config() {
 		echo "set default=0"
 		echo "set timeout=2"
 		echo
-		menu_entry "$PROFILE_NAME Installer"
+		menu_entry "$PROFILE_NAME Installer" "quiet loglevel=3 systemd.show_status=false"
 		menu_entry "$PROFILE_NAME Installer (safe graphics)" nomodeset
 	} > "$ISO_DIR/boot/grub/grub.cfg"
 }
