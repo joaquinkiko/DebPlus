@@ -2,6 +2,7 @@
 # Modifications Copyright (C) 2026 JoaquinKiko.
 # SPDX-License-Identifier: GPL-2.0-only. See COPYING and NOTICE.
 
+import contextlib
 import glob
 import json
 import math
@@ -57,6 +58,7 @@ STATE_PATH = "/run/debplus/state"
 
 LUKS_ROOT = "cryptroot"
 LUKS_SWAP = "cryptswap"
+REQUIRED_LUKS_PACKAGES = ("cryptsetup", "cryptsetup-initramfs")
 
 LOCAL_REPO_MOUNT = "/media/debplus-repo"  # inside the target, only during install
 APT_NONINTERACTIVE = "/etc/apt/apt.conf.d/99debplus-noninteractive"  # install-time only, removed in cleanup
@@ -69,6 +71,8 @@ LOCAL_APT_OPTIONS = [
 	"-o", "APT::Sandbox::User=root",
 	"-o", "Acquire::Check-Date=false",
 ]
+NO_RECOMMENDS = ["--no-install-recommends"]
+MAX_SHOWN_FAILURES = 8  # more than this are listed in the log only
 
 PROGRESS_BAR_WIDTH = 40
 SPINNER_FRAMES = "|/-\\"
@@ -240,6 +244,18 @@ class StageError(Exception):
 	"""Raised inside an install stage. The runner decides retry, shell, reboot, or abort."""
 
 
+class Failures:
+	"""Optional steps that failed. labels are shown at the end. names are package or script ids that later steps check."""
+
+	def __init__(self):
+		self.labels = []
+		self.names = set()
+
+	def add(self, label, names=()):
+		self.labels.append(label)
+		self.names.update(names)
+
+
 def die(text):
 	raise StageError(text)
 
@@ -274,6 +290,11 @@ def _chroot_ok(argv):
 
 def _apt(arguments):
 	_chroot([*APT_COMMAND, *arguments])
+
+
+def _apt_ok(arguments):
+	"""Run apt-get in the chroot, returning success instead of raising."""
+	return _chroot_ok([*APT_COMMAND, *arguments])
 
 
 def _unmount(path, lazy=False, recursive=False):
@@ -671,19 +692,18 @@ def reset_identity():
 	      "dpkg-reconfigure -f noninteractive openssh-server"])
 
 
-def _install_from_local_repo(packages):
-	"""Offline install: apt reads only the repo bind-mounted from the install medium."""
+@contextlib.contextmanager
+def _local_repo():
+	"""Make the install medium's repo the only apt source in the target. Cleaned up on exit."""
 	repo = utils.target_repo()
 	if not repo:
 		die("Package repo not found on the install medium.")
-	msg("Installing packages from the install medium (apt)")
 	mount_point = f"{MNT}{LOCAL_REPO_MOUNT}"
 	os.makedirs(mount_point, exist_ok=True)
 	_run(["mount", "--bind", repo, mount_point])
 	try:
 		_write_target("/etc/apt/debplus-local.list", f"deb [trusted=yes] file:{LOCAL_REPO_MOUNT} ./\n")
-		_apt([*LOCAL_APT_OPTIONS, "update"])
-		_apt([*LOCAL_APT_OPTIONS, "install", "-y", "--no-install-recommends", *packages])
+		yield
 	finally:
 		_unmount(mount_point)
 		_try(["rmdir", mount_point])
@@ -691,30 +711,88 @@ def _install_from_local_repo(packages):
 		_clear_directory(f"{MNT}/var/lib/apt/lists")
 
 
-def install_packages(config: Config):
-	"""Install the packages this install needs, then bring the system up to date if online."""
+def _repair_dpkg(options):
+	"""Finish packages a failed apt call left half-configured, so later calls can run."""
+	_chroot_ok(["env", "DEBIAN_FRONTEND=noninteractive", "dpkg",
+	            "--force-confdef", "--force-confold", "--configure", "-a"])
+	_apt_ok([*options, "install", "-f", "-y"])
+
+
+def _apt_install(packages, options, flags=()):
+	"""Install in one apt call, retrying each package alone if that fails. Returns the packages still missing."""
+	if not packages:
+		return []
+	install = [*options, "install", "-y", *flags]
+	if _apt_ok([*install, *packages]):
+		return []
+	_repair_dpkg(options)
+	if len(packages) == 1:
+		return list(packages)
+	failed = []
+	for package in packages:
+		if not _apt_ok([*install, package]):
+			_repair_dpkg(options)
+			failed.append(package)
+	return failed
+
+
+def _optional_apt(arguments, label, failures):
+	"""Run an apt call whose failure is recorded rather than stopping the install."""
+	if _report(label, _apt_ok(arguments), "Fix it from Shell."):
+		return
+	_repair_dpkg([])
+	failures.add(label)
+
+
+def split_packages(config: Config):
+	"""(essential, optional) package lists. Essential packages are needed to boot and unlock the system."""
+	essential_names = set(utils.boot_packages(config.boot_mode)) | set(utils.header_packages())
+	if config.luks:
+		essential_names |= set(REQUIRED_LUKS_PACKAGES)
 	packages = utils.packages_to_install(config)
+	essential = [package for package in packages if package in essential_names]
+	optional = [package for package in packages if package not in essential_names]
+	return essential, optional
+
+
+def _install_split(essential, optional, options, failures):
+	"""Essential packages stop the install on failure. Optional ones are recorded and the install goes on."""
+	missed = _apt_install(essential, options, NO_RECOMMENDS)
+	if missed:
+		die(f"Required packages failed to install: {', '.join(missed)}")
+	for package in _apt_install(optional, options, NO_RECOMMENDS):
+		_log(f"Optional package failed: {package}")
+		failures.add(f"{package} (apt)", [package])
+
+
+def install_packages(config: Config, failures: Failures):
+	"""Install packages beyond the base image. Apt update is blocking. Optional packages and upgrades are not."""
+	essential, optional = split_packages(config)
 	if config.boot_mode == BOOT_BIOS:
 		# Empty install_devices keeps grub-pc from prompting. The bootloader stage installs GRUB.
 		_chroot(["sh", "-c", "echo 'grub-pc grub-pc/install_devices string' | debconf-set-selections"])
 	if not config.online:
-		if packages:
-			_install_from_local_repo(packages)
+		with _local_repo():
+			msg("Getting package lists from the install medium (apt)")
+			_apt([*LOCAL_APT_OPTIONS, "update"])
+			msg("Installing packages from the install medium (apt)")
+			_install_split(essential, optional, LOCAL_APT_OPTIONS, failures)
 		return
 
 	msg("Getting package lists (apt update)")
 	_apt(["update"])
-	if packages:
-		msg("Installing packages (apt)")
-		_apt(["install", "-y", "--no-install-recommends", *packages])
+	msg("Installing packages (apt)")
+	_install_split(essential, optional, [], failures)
 	msg("Upgrading installed packages (apt)")
-	_apt(["upgrade", "-y"])
+	_optional_apt(["upgrade", "-y"], "System upgrade", failures)
 	if config.backports_kernel:
 		msg("Installing backports kernel (apt)")
-		_apt(["install", "-y", "-t", BACKPORTS, "linux-image-amd64", "linux-headers-amd64"])
+		_optional_apt(["install", "-y", "-t", BACKPORTS, "linux-image-amd64", "linux-headers-amd64"],
+		              "Backports kernel", failures)
 	if config.backports_mesa:
 		msg("Installing backports Mesa (apt)")
-		_apt(["install", "-y", "-t", BACKPORTS, *utils.mesa_packages(config.multiarch_i386)])
+		_optional_apt(["install", "-y", "-t", BACKPORTS, *utils.mesa_packages(config.multiarch_i386)],
+		              "Backports Mesa", failures)
 	_chroot(["apt-get", "clean"])
 
 
@@ -724,7 +802,7 @@ def write_apt_noninteractive():
 	              'Dpkg::Options { "--force-confdef"; "--force-confold"; };\n')
 
 
-def install_base(config: Config):
+def install_base(config: Config, failures: Failures):
 	image = utils.target_image()
 	if not image:
 		die("Base system image not found on the install medium.")
@@ -742,9 +820,11 @@ def install_base(config: Config):
 	reset_identity()
 	if config.multiarch_i386:
 		msg("Enabling 32-bit (i386) architecture")
-		_chroot(["dpkg", "--add-architecture", "i386"])
+		if not _chroot_ok(["dpkg", "--add-architecture", "i386"]):
+			_log("dpkg --add-architecture i386 failed")
+			failures.add("32-bit (i386) architecture", ["i386"])
 	prepare_secure_boot_key(config)  # before DKMS packages build, so their modules get signed
-	install_packages(config)
+	install_packages(config, failures)
 	ok("Base system installed")
 
 
@@ -961,26 +1041,37 @@ def install_window_manager(config: Config) -> bool:
 		_try(["rm", "-rf", f"{MNT}{clone_path}"])
 
 
-def install_extras(config: Config) -> list:
+def _unmet(requirement, failed_names):
+	"""First requirement that failed in an earlier step, or empty string."""
+	return next((name for name in requirement.split(",") if name in failed_names), "")
+
+
+def install_extras(config: Config, failures: Failures):
 	custom_ids = {custom_id for custom_id, *_rest in utils.custom_rows()}
 	labels = {package: label for _menu, _section, package, label, _requires in utils.extras_rows()}
-	failed = []
+	requirements = utils.package_requirements()
 	for package in config.selected_packages():
 		if package in custom_ids or not utils.needs_network(package):
 			continue  # custom scripts run separately; local-repo packages are already installed
 		label = labels.get(package, package)
+		unmet = _unmet(requirements.get(package, "-"), failures.names)
+		if unmet:
+			failures.add(f"{label} (skipped, requires {unmet})")
+			continue
 		msg(f"Installing {label} (apt)")
-		if not _report(label, _chroot_ok([*APT_COMMAND, "install", "-y", *package.split()]),
-		               f"Fix it from Shell, or rerun: apt-get install {package}"):
-			failed.append(label)
-	return failed
+		missed = _apt_install(package.split(), [])
+		if missed:
+			failures.add(f"{label}: {', '.join(missed)}", missed)
 
 
-def install_custom_software(config: Config) -> list:
+def install_custom_software(config: Config, failures: Failures):
 	selected = set(config.selected_packages())
-	failed = []
-	for custom_id, _menu, _section, label, script, _requirement in utils.custom_rows():
+	for custom_id, _menu, _section, label, script, requirement in utils.custom_rows():
 		if custom_id not in selected:
+			continue
+		unmet = _unmet(requirement, failures.names)
+		if unmet:
+			failures.add(f"{label} (skipped, requires {unmet})", [custom_id])
 			continue
 		msg(f"Installing {label}")
 		staged_path = f"{MNT}/tmp/{script}"
@@ -988,10 +1079,9 @@ def install_custom_software(config: Config) -> list:
 			shutil.copy2(os.path.join(utils.CUSTOM_DIR, script), staged_path)
 			if not _report(label, _chroot_ok(["sh", f"/tmp/{script}"]),
 			               "Fix it from Shell, or rerun the script."):
-				failed.append(label)
+				failures.add(label, [custom_id])
 		finally:
 			_remove(staged_path)
-	return failed
 
 
 # ── Bootloader ─────────────────────────────────────────────────────────
@@ -1008,7 +1098,7 @@ def _install_removable_fallback():
 
 
 def ensure_grub_modules(config: Config):
-	"""Install the GRUB module package if the target lacks modinfo.sh."""
+	"""Install the GRUB module package if the target lacks modinfo.sh. Blocking."""
 	platform = "x86_64-efi" if config.boot_mode == BOOT_UEFI else "i386-pc"
 	if os.path.isfile(f"{MNT}/usr/lib/grub/{platform}/modinfo.sh"):
 		return
@@ -1016,17 +1106,24 @@ def ensure_grub_modules(config: Config):
 	msg("Installing GRUB modules...")
 	if config.online:
 		_apt(["install", "-y", *packages])
-	else:
-		_install_from_local_repo(packages)
+		return
+	with _local_repo():
+		_apt([*LOCAL_APT_OPTIONS, "update"])
+		_apt([*LOCAL_APT_OPTIONS, "install", "-y", *NO_RECOMMENDS, *packages])
 
 
-def configure_plymouth(config: Config):
+def configure_plymouth(config: Config, failures: Failures):
 	if not config.luks:
+		return
+	if "plymouth" in failures.names:
+		failures.add("Boot splash (skipped, plymouth not installed)")
 		return
 	msg("Setting boot splash theme")
 	theme = "bgrt" if config.boot_mode == BOOT_UEFI else "spinner"
-	_chroot(["plymouth-set-default-theme", "-R", theme])
-	ok("Boot splash configured")
+	if _report("Boot splash", _chroot_ok(["plymouth-set-default-theme", "-R", theme]),
+	           "Fix it from Shell."):
+		return
+	failures.add("Boot splash theme")
 
 
 def write_grub_defaults(config: Config):
@@ -1091,7 +1188,7 @@ def prepare_secure_boot_key(config: Config):
 				  "mok_certificate=/var/lib/dkms/mok.pub\n")
 
 
-def configure_secure_boot(config: Config):
+def configure_secure_boot(config: Config, failures: Failures):
 	if not config.needs_mok():
 		return
 	msg("Setting up Secure Boot signing")
@@ -1102,7 +1199,8 @@ def configure_secure_boot(config: Config):
 	for version in kernel_versions:
 		if os.path.isdir(f"{MNT}/usr/src/linux-headers-{version}"):
 			msg(f"Signing DKMS modules for {version}")
-			_chroot(["dkms", "autoinstall", "-k", version])
+			if not _chroot_ok(["dkms", "autoinstall", "-k", version]):
+				failures.add(f"DKMS module signing for {version}")
 
 	result = subprocess.run(["mokutil", "--import", f"{key_dir}/mok.der"],
 							input=f"{config.mok_pass}\n{config.mok_pass}\n",
@@ -1112,27 +1210,25 @@ def configure_secure_boot(config: Config):
 	ok("Key queued. On first boot choose Enroll MOK and enter the password.")
 
 
-def configure_firewall(config: Config) -> list:
-	"""Apply UFW settings. Returns the rules that failed, so one bad rule does not strand the install."""
+def configure_firewall(config: Config, failures: Failures):
+	"""Apply UFW settings. Failed rules are recorded so one bad rule does not strand the install."""
 	if not config.ufw:
-		return []
+		return
 	msg("Configuring firewall")
 	_chroot(["ufw", "default", config.ufw_incoming, "incoming"])
 	_chroot(["ufw", "default", config.ufw_outgoing, "outgoing"])
 	rules = {rule_id: rule for rule_id, _label, rule in utils.firewall_rows()}
-	failed = []
 	for rule_id in config.firewall_rules:
 		rule = rules.get(rule_id)
 		if rule and not _chroot_ok(["ufw", *rule.split()]):
 			_log(f"ufw rule failed: {rule}")
-			failed.append(f"Firewall rule: {rule}")
+			failures.add(f"Firewall rule: {rule}")
 	_chroot(["sed", "-i", "s/^ENABLED=.*/ENABLED=yes/", "/etc/ufw/ufw.conf"])
 	_chroot(["systemctl", "enable", "ufw"])
 	ok("Firewall configured")
-	return failed
 
 
-def configure_git(config: Config):
+def configure_git(config: Config, failures: Failures):
 	msg("Configuring git")
 	settings = [
 		("init.defaultBranch", config.git_default_branch),
@@ -1142,8 +1238,9 @@ def configure_git(config: Config):
 		("user.email", config.git_email),
 	]
 	for key, value in settings:
-		if value:
-			_chroot(["runuser", "-u", config.username, "--", "git", "config", "--global", key, value])
+		if value and not _chroot_ok(["runuser", "-u", config.username, "--", "git", "config", "--global", key, value]):
+			_log(f"git config failed: {key}")
+			failures.add(f"Git setting: {key}")
 	ok("Git configured")
 
 
@@ -1247,35 +1344,51 @@ def _run_stage(label, action):
 		return
 
 
+def _failure_summary(failures):
+	"""Lines for the end screen. The full list goes to the log."""
+	for label in failures.labels:
+		_log(f"Failed: {label}")
+	shown = failures.labels[:MAX_SHOWN_FAILURES]
+	lines = [(RED_BOLD, "Installed with errors")] + [f"- {label}" for label in shown]
+	hidden = len(failures.labels) - len(shown)
+	if hidden:
+		lines.append(f"- and {hidden} more")
+	lines += ["", f"Full list: {LOG_PATH}"]
+	return lines
+
+
 def run_install(config: Config):
 	_try(["hostname", config.hostname])
-	failures = []
+	failures = Failures()
 
 	def desktop_stage():
 		if not install_window_manager(config):
-			failures.append("Window manager")
+			failures.add("Window manager")
+
+	def extras_stage():
+		install_extras(config, failures)
+		install_custom_software(config, failures)
 
 	def snapshots_stage():
 		if not config.timeshift:
 			return
+		if "timeshift" in failures.names:
+			failures.add("Snapshots (skipped, timeshift not installed)")
+			return
 		configure_timeshift(config)
 		schedule_first_snapshot()
 
-	def extras_stage():
-		failures.extend(install_extras(config))
-		failures.extend(install_custom_software(config))
-
 	stages = [
 		("Partitioning", lambda: partition_disk(config)),
-		("Base system", lambda: install_base(config)),
+		("Base system", lambda: install_base(config, failures)),
 		("Configuration", lambda: configure_system(config)),
 		("Users", lambda: create_users(config)),
 		("Desktop", desktop_stage),
 		("Extras", extras_stage),
-		("Firewall", lambda: failures.extend(configure_firewall(config))),
-		("Git", lambda: configure_git(config)),
-		("Secure Boot", lambda: configure_secure_boot(config)),
-		("Boot splash", lambda: configure_plymouth(config)),
+		("Firewall", lambda: configure_firewall(config, failures)),
+		("Git", lambda: configure_git(config, failures)),
+		("Secure Boot", lambda: configure_secure_boot(config, failures)),
+		("Boot splash", lambda: configure_plymouth(config, failures)),
 		("Bootloader", lambda: install_bootloader(config)),
 		("Snapshots", snapshots_stage),
 	]
@@ -1288,9 +1401,8 @@ def run_install(config: Config):
 		raise
 
 	ui.stop_spinner()
-	if failures:
-		lines = [(RED_BOLD, "Installed with errors")] + [f"- {failure}" for failure in failures]
-		ui.show_message(lines)
+	if failures.labels:
+		ui.show_message(_failure_summary(failures))
 		choice = _choose_with_shell("(R)eboot, (S)hell, or (A)bort?", "rsa")
 		cleanup()
 		if choice == "r":
