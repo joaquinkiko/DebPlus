@@ -718,22 +718,93 @@ def _repair_dpkg(options):
 	_apt_ok([*options, "install", "-f", "-y"])
 
 
-def _apt_install(packages, options, flags=()):
-	"""Install in one apt call, retrying each package alone if that fails. Returns the packages still missing."""
+def _simulate(packages, options, flags=()):
+	"""Dry-run an install with apt's full resolver. Nothing is unpacked. Returns (ok, output)."""
+	result = subprocess.run(["chroot", MNT, *APT_COMMAND, *options, "-s", "install", "-y", *flags, *packages],
+	                        stdin=subprocess.DEVNULL, capture_output=True, text=True)
+	return result.returncode == 0, result.stdout + result.stderr
+
+
+def _apt_error(output):
+	"""The E: lines of apt output, joined, for the log."""
+	lines = [line.strip() for line in output.splitlines() if line.startswith("E:")]
+	return " ".join(lines) or "no error text"
+
+
+def _installable(packages, options, flags=()):
+	"""Split packages into (valid, invalid). A package is invalid when it has no install
+	candidate, has an unmet dependency, or conflicts with an earlier accepted package."""
+	_log(f"$ apt-cache {' '.join(options)} policy {' '.join(packages)}")
+	result = subprocess.run(["chroot", MNT, "apt-cache", *options, "policy", *packages],
+	                        stdin=subprocess.DEVNULL, capture_output=True, text=True)
+	if result.returncode != 0 and not result.stdout.strip():
+		# apt-cache itself broke. Let apt-get report the real error instead of guessing.
+		_log(f"apt-cache failed: {result.stderr.strip()}")
+		return list(packages), []
+
+	has_candidate = {}
+	current = None
+	for line in result.stdout.splitlines():
+		if line and not line[0].isspace() and line.endswith(":"):
+			current = line[:-1]
+			has_candidate[current] = False
+		elif current and line.strip().startswith("Candidate:"):
+			has_candidate[current] = line.split(":", 1)[1].strip() != "(none)"
+
+	valid, invalid = [], []
+	for package in packages:
+		known = has_candidate.get(package, has_candidate.get(package.removesuffix(":amd64"), False))
+		if known:
+			valid.append(package)
+		else:
+			_log(f"Package not available: {package}")
+			invalid.append(package)
+	if not valid:
+		return [], invalid
+
+	# One simulation covers the common case where everything resolves together.
+	ok, _output = _simulate(valid, options, flags)
+	if ok:
+		return valid, invalid
+
+	# Something fails. Add packages one at a time against the accepted set.
+	accepted = []
+	for package in valid:
+		ok, output = _simulate([*accepted, package], options, flags)
+		if ok:
+			accepted.append(package)
+		else:
+			_log(f"Rejected {package}: {_apt_error(output)}")
+			invalid.append(package)
+	return accepted, invalid
+
+def _dpkg_dirty():
+	"""True when dpkg reports half-installed or unconfigured packages in the target."""
+	result = subprocess.run(["chroot", MNT, "dpkg", "--audit"],
+	                        stdin=subprocess.DEVNULL, capture_output=True, text=True)
+	if result.stdout.strip():
+		_log(f"dpkg --audit:\n{result.stdout}")
+		return True
+	return False
+
+def _download_ok(packages, options, flags=()):
+	"""Fetch and verify the .debs without unpacking. True when everything downloaded."""
+	return _apt_ok([*options, "install", "-y", "--download-only", *flags, *packages])
+
+def _apt_install(packages, options, flags=(), online=True):
+	"""Install the valid packages in one apt call. Returns every package not installed."""
 	if not packages:
 		return []
-	install = [*options, "install", "-y", *flags]
-	if _apt_ok([*install, *packages]):
-		return []
-	_repair_dpkg(options)
-	if len(packages) == 1:
+	valid, invalid = _installable(packages, options, flags)
+	if not valid:
+		return list(invalid)
+	if online and not _download_ok(valid, options, flags):
+		_log("Download failed, nothing was installed")
 		return list(packages)
-	failed = []
-	for package in packages:
-		if not _apt_ok([*install, package]):
-			_repair_dpkg(options)
-			failed.append(package)
-	return failed
+	if _apt_ok([*options, "install", "-y", *flags, *valid]):
+		return list(invalid)
+	_repair_dpkg(options)
+	return list(packages)
 
 
 def _optional_apt(arguments, label, failures):
@@ -755,12 +826,12 @@ def split_packages(config: Config):
 	return essential, optional
 
 
-def _install_split(essential, optional, options, failures):
+def _install_split(essential, optional, options, failures, online=True):
 	"""Essential packages stop the install on failure. Optional ones are recorded and the install goes on."""
-	missed = _apt_install(essential, options, NO_RECOMMENDS)
+	missed = _apt_install(essential, options, NO_RECOMMENDS, online=True)
 	if missed:
 		die(f"Required packages failed to install: {', '.join(missed)}")
-	for package in _apt_install(optional, options, NO_RECOMMENDS):
+	for package in _apt_install(optional, options, NO_RECOMMENDS, online):
 		_log(f"Optional package failed: {package}")
 		failures.add(f"{package} (apt)", [package])
 
@@ -776,13 +847,13 @@ def install_packages(config: Config, failures: Failures):
 			msg("Getting package lists from the install medium (apt)")
 			_apt([*LOCAL_APT_OPTIONS, "update"])
 			msg("Installing packages from the install medium (apt)")
-			_install_split(essential, optional, LOCAL_APT_OPTIONS, failures)
+			_install_split(essential, optional, LOCAL_APT_OPTIONS, failures, config.online)
 		return
 
 	msg("Getting package lists (apt update)")
 	_apt(["update"])
 	msg("Installing packages (apt)")
-	_install_split(essential, optional, [], failures)
+	_install_split(essential, optional, [], failures, config.online)
 	msg("Upgrading installed packages (apt)")
 	_optional_apt(["upgrade", "-y"], "System upgrade", failures)
 	if config.backports_kernel:
@@ -799,7 +870,8 @@ def install_packages(config: Config, failures: Failures):
 def write_apt_noninteractive():
 	"""Make apt calls in the custom and desktop scripts keep existing conffiles instead of prompting."""
 	_write_target(APT_NONINTERACTIVE,
-	              'Dpkg::Options { "--force-confdef"; "--force-confold"; };\n')
+	              'Dpkg::Options { "--force-confdef"; "--force-confold"; };\n'
+	              'Acquire::Retries "3";\n')
 
 
 def install_base(config: Config, failures: Failures):
@@ -1046,7 +1118,7 @@ def _unmet(requirement, failed_names):
 	return next((name for name in requirement.split(",") if name in failed_names), "")
 
 
-def install_extras(config: Config, failures: Failures):
+def install_extras(config: Config, failures: Failures, online):
 	custom_ids = {custom_id for custom_id, *_rest in utils.custom_rows()}
 	labels = {package: label for _menu, _section, package, label, _requires in utils.extras_rows()}
 	requirements = utils.package_requirements()
@@ -1059,7 +1131,7 @@ def install_extras(config: Config, failures: Failures):
 			failures.add(f"{label} (skipped, requires {unmet})")
 			continue
 		msg(f"Installing {label} (apt)")
-		missed = _apt_install(package.split(), [])
+		missed = _apt_install(package.split(), [], online)
 		if missed:
 			failures.add(f"{label}: {', '.join(missed)}", missed)
 
@@ -1366,7 +1438,7 @@ def run_install(config: Config):
 			failures.add("Window manager")
 
 	def extras_stage():
-		install_extras(config, failures)
+		install_extras(config, failures, config.online)
 		install_custom_software(config, failures)
 
 	def snapshots_stage():
