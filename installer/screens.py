@@ -121,7 +121,15 @@ def _validate(rules):
 	return next((message for failed, message in rules if failed), None)
 
 
-def _form_screen(app, title, items, fields, on_submit):
+def _username_rules(name):
+	"""Validation rules shared by the User and Quick Install screens."""
+	return [
+		(not re.match(r"^[a-z][a-z0-9_-]{0,31}$", name), "Invalid username (1-32 characters)"),
+		(name in RESERVED_USERNAMES or name.startswith("systemd-"), f"'{name}' is reserved"),
+	]
+
+
+def _form_screen(app, title, items, fields, on_submit, show=None):
 	"""Show a form. Enter on a field moves to the next; Enter on the last calls on_submit."""
 	listbox = _screen(title, items)
 
@@ -133,7 +141,7 @@ def _form_screen(app, title, items, fields, on_submit):
 
 	for position, field in enumerate(fields):
 		urwid.connect_signal(field, "activate", lambda _, p=position: advance(p))
-	app.show_screen(listbox)
+	(show or app.show_screen)(listbox)
 
 
 def _search_results(walker, matches, on_pick, label=str):
@@ -820,6 +828,43 @@ def luks_passphrase(app):
 	_form_screen(app, "Encryption", items, [passphrase, confirm], accept)
 
 
+# ── Quick install ──────────────────────────────────────────────────────
+
+def quick_install(app):
+	username_edit = SubmitEdit("  Username: ")
+	pass_edit = SubmitEdit("  Password: ", mask="*")
+	pass_confirm = SubmitEdit("  Confirm:  ", mask="*")
+	error_text = urwid.Text("")
+
+	def accept(_=None):
+		name = username_edit.edit_text
+		error = _validate([
+			*_username_rules(name),
+			(not pass_edit.edit_text, "Password cannot be empty"),
+			(pass_edit.edit_text != pass_confirm.edit_text, "Passwords don't match"),
+		])
+		if error:
+			_show_error(error_text, error)
+			return
+		error_text.set_text(("warning", "  Detecting timezone and hardware..."))
+		app.loop.draw_screen()
+		app.quick_install(name, pass_edit.edit_text)
+
+	items = [
+		urwid.Divider(),
+		username_edit,
+		pass_edit,
+		_strength_text(pass_edit),
+		pass_confirm,
+		error_text,
+		urwid.Divider(),
+		_action(("bold", "  Continue"), accept),
+		_action(("unset", "  Back"), lambda _: app.show_splash()),
+	]
+	_form_screen(app, "Quick Install", items, [username_edit, pass_edit, pass_confirm], accept,
+	             show=app.show_fullscreen)
+
+
 # ── Hostname and user ──────────────────────────────────────────────────
 
 def hostname(app):
@@ -855,8 +900,7 @@ def user(app):
 	def accept(_=None):
 		name = username_edit.edit_text
 		error = _validate([
-			(not re.match(r"^[a-z][a-z0-9_-]{0,31}$", name), "Invalid username (1-32 characters)"),
-			(name in RESERVED_USERNAMES or name.startswith("systemd-"), f"'{name}' is reserved"),
+			*_username_rules(name),
 			(not pass_edit.edit_text, "Password cannot be empty"),
 			(pass_edit.edit_text != pass_confirm.edit_text, "User passwords don't match"),
 			(root_edit.edit_text and root_edit.edit_text != root_confirm.edit_text,

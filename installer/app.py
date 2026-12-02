@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-only. See COPYING and NOTICE.
 
 import functools
+import math
 import os
 
 import urwid
@@ -39,6 +40,13 @@ MAIN_FOOTER = "  Tab/↑↓ navigate  Enter select  Esc back  q quit"
 SCREEN_FOOTER = "  Tab/↑↓ navigate  Enter select  Esc back"
 SPLASH_FOOTER = "  Tab/↑↓ navigate  Enter select  q quit"
 INTRO_FOOTER = "  Tab/↑↓ navigate  Space toggle  Enter select  q quit"
+QUICK_FOOTER = "  Tab/↑↓ navigate  Enter select"
+QUICK_INSTALL_DESKTOP = "gnome"  # id from wms.list
+QUICK_INSTALL_KEYMAP = "us"
+QUICK_INSTALL_LOCALE = "en_US.UTF-8"  # used when the locale can't be derived from the timezone
+QUICK_INSTALL_TIMEZONE = "America/New_York"  # used when timezone detection fails
+QUICK_INSTALL_HOSTNAME = "debplus"
+QUICK_INSTALL_FILESYSTEM = "ext4"
 LOGO = """
        _,###._                                        ,#.                                    
      ,#########.             ##:          :##        :###:                                   
@@ -263,6 +271,8 @@ class App:
 		self._in_main = False
 		self._in_splash = True
 
+		quick = Selectable(("bold", "  Quick Install"))
+		urwid.connect_signal(quick, "activate", lambda _: screens.quick_install(self))
 		start = Selectable(("bold", "  Start Setup"))
 		urwid.connect_signal(start, "activate", lambda _: self.start_setup())
 		detect = Selectable(("bold", "  Hardware Detect"))
@@ -273,11 +283,12 @@ class App:
 		pile = urwid.Pile([
 			urwid.Padding(urwid.Text(("title", LOGO)), align="center", width="pack"),
 			urwid.Divider(),
+			urwid.Padding(quick, align="center", width=24),
 			urwid.Padding(start, align="center", width=24),
 			urwid.Padding(detect, align="center", width=24),
 			urwid.Padding(abort, align="center", width=24),
 		])
-		pile.focus_position = 2  # Start Setup
+		pile.focus_position = 3  # Start Setup
 
 		self.frame.body = urwid.Filler(pile, valign="middle")
 		self.frame.footer = self._make_footer(SPLASH_FOOTER)
@@ -289,6 +300,55 @@ class App:
 			self.show_intro(autodetect=False)
 		else:
 			self.show_main()
+
+	def show_fullscreen(self, widget, footer_text=None):
+		"""Show a screen without the rail, used for the pre-menu Quick Install form."""
+		self._in_main = False
+		self._in_splash = True
+		self.frame.body = widget
+		self.frame.footer = self._make_footer(footer_text or QUICK_FOOTER)
+
+	def quick_install(self, username, password):
+		"""Preconfigure everything that can be guessed, then continue as Start Setup would."""
+		config = self.config
+		config.username = username
+		config.user_pass = password
+		config.root_pass = password
+		config.hostname = QUICK_INSTALL_HOSTNAME
+		config.filesystem = QUICK_INSTALL_FILESYSTEM
+
+		utils.apply_keymap(QUICK_INSTALL_KEYMAP)  # live console only. A failure here is harmless
+		config.keymap = QUICK_INSTALL_KEYMAP
+
+		zone = None
+		if self.online:
+			zone, _reason = utils.detect_timezone()
+		config.timezone = zone or QUICK_INSTALL_TIMEZONE
+		detected = utils.locale_for_timezone(config.timezone)
+		supported = utils.get_supported_locales()
+		fallback = QUICK_INSTALL_LOCALE if (not supported or QUICK_INSTALL_LOCALE in supported) else ""
+		config.locale = detected or config.locale or fallback
+
+		if self.online and any(row[0] == QUICK_INSTALL_DESKTOP for row in utils.wm_rows()):
+			config.desktop = QUICK_INSTALL_DESKTOP
+
+		# Automatic partitioning. Only preselect a disk when there is exactly one candidate,
+		# so Quick Install never picks which of several disks gets erased.
+		disks = utils.get_disks()
+		if len(disks) == 1:
+			config.disk = disks[0][0]
+			config.layout = {}
+			config.manual = config.custom = config.free_space = False
+			ram_gib = math.ceil(utils.ram_mib() / 1024)
+			disk_gib = utils.disk_bytes(config.disk) // 2**30
+			config.swap_size = ("normal" if disk_gib >= config.auto_min_disk_gib(ram_gib, "normal")
+			                    else "small")
+
+		recommended, suggested = hwdetect.plan(hwdetect.detect())
+		hwdetect.apply(config, [package for package, _label in recommended + suggested])
+		screens.drop_unavailable(config)
+
+		self.start_setup()
 
 	def show_intro(self, autodetect):
 		"""Intro screen. With autodetect, shows detections and checkboxes; always shows pre-flight warnings."""
