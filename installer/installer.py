@@ -1131,7 +1131,7 @@ def install_extras(config: Config, failures: Failures, online):
 			failures.add(f"{label} (skipped, requires {unmet})")
 			continue
 		msg(f"Installing {label} (apt)")
-		missed = _apt_install(package.split(), [], online)
+		missed = _apt_install(package.split(), [], online=online)
 		if missed:
 			failures.add(f"{label}: {', '.join(missed)}", missed)
 
