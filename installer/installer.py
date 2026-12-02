@@ -228,7 +228,7 @@ ui = Ui()
 def _log(text):
 	os.makedirs(os.path.dirname(LOG_PATH), exist_ok=True)
 	with open(LOG_PATH, "a") as log_file:
-		log_file.write(text + "\n")
+		log_file.write(f"[{time.strftime('%H:%M:%S')}] {text}\n")
 
 
 def msg(text):
