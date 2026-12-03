@@ -19,9 +19,9 @@ MNT = "/mnt/debplus"
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OPTIONS_DIR = os.path.join(ROOT_DIR, "options")
 PACKAGES_DIR = os.path.join(ROOT_DIR, "packages")
-WM_DIR = os.path.join(OPTIONS_DIR, "wm")
+DESKTOPS_DIR = os.path.join(ROOT_DIR, "desktops")
+SHARED_DIR = os.path.join(DESKTOPS_DIR, "shared")  # one directory per tag
 CUSTOM_DIR = os.path.join(OPTIONS_DIR, "custom")
-WMS_PATH = os.path.join(OPTIONS_DIR, "wms.list")
 EXTRAS_PATH = os.path.join(OPTIONS_DIR, "extras.list")
 AUTODETECT_PATH = os.path.join(OPTIONS_DIR, "autodetect.list")
 MIRRORS_PATH = os.path.join(OPTIONS_DIR, "mirrors.list")
@@ -34,6 +34,15 @@ HEADERS_PATH = os.path.join(PACKAGES_DIR, "headers.list")
 DKMS_PATH = os.path.join(PACKAGES_DIR, "dkms.list")
 BOOT_PATH = os.path.join(PACKAGES_DIR, "boot.list")
 CONSOLE_ROW = ("console", "Console only", "-", "No desktop, text console only")
+DESKTOP_META = "meta.list"
+PACKAGES_LIST = "packages.list"
+RESERVED_DESKTOP_IDS = ("console", "custom", "shared")
+TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+DESKTOP_GROUPS = (
+	("desktop", "Desktop environments"),
+	("wayland", "Wayland window managers"),
+	("x11", "X11 window managers"),
+)
 
 # Outside live/ on purpose: live-boot layers every *.squashfs it finds in live/.
 TARGET_IMAGE = "/run/live/medium/install/target.squashfs"
@@ -81,6 +90,17 @@ COUNTRY_LOCALES = {
 	"TR": "tr_TR.UTF-8", "UA": "uk_UA.UTF-8", "CA": "en_CA.UTF-8",
 	"AU": "en_AU.UTF-8", "NZ": "en_NZ.UTF-8",
 }
+
+
+@dataclass(frozen=True)
+class Desktop:
+	id: str  # directory name under desktops/
+	label: str
+	description: str
+	group: str  # one of DESKTOP_GROUPS
+	bake: bool  # packages ship on the ISO, so it installs offline
+	tags: tuple  # names of desktops/shared/ directories this desktop also uses
+	path: str
 
 
 @dataclass
@@ -354,8 +374,8 @@ def _check_network(online):
 	if online:
 		return Check("ok", "Internet", "connected")
 	return Check("warn", "Internet",
-	             "No connection. You can still install a console-only system from this "
-	             "image. Desktops, extra apps and updates need a connection.",
+	             "No connection. You can still install from this "
+	             "image. Only bundled desktops and apps can be added. Updates need a connection.",
 	             "network")
 
 
@@ -435,7 +455,8 @@ def _check_image(config, online):
 		             "medium. Download the ISO again.")
 	if online:
 		return Check("ok", "Install image", "found")
-	missing = sorted(set(packages_to_install(config)) - repo_packages())
+	needed = set(packages_to_install(config)) | set(offline_desktop_packages(config))
+	missing = sorted(needed - repo_packages())
 	if not missing:
 		return Check("ok", "Install image", "found, offline packages complete")
 	more = " and more" if len(missing) > 5 else ""
@@ -538,14 +559,87 @@ def custom_rows():
 	return _rows(CUSTOM_PATH)
 
 
-def wm_rows():
-	"""(id, label, repo, ref, description, group) per desktop, with local repos resolved."""
-	rows = []
-	for wm_id, label, repo, ref, description, group in _rows(WMS_PATH):
-		if repo.startswith("/"):
-			repo = os.path.join(WM_DIR, repo.lstrip("/"))
-		rows.append((wm_id, label, repo, ref, description, group))
-	return rows
+def load_desktop(path, desktop_id=None):
+	"""Desktop described by path/meta.list: label | description | group | bake | tags. Missing fields get defaults."""
+	desktop_id = desktop_id or os.path.basename(path)
+	meta_path = os.path.join(path, DESKTOP_META)
+	rows = _rows(meta_path) if os.path.isfile(meta_path) else []
+	label, description, group, bake, tags = ((list(rows[0]) if rows else []) + [""] * 5)[:5]
+	return Desktop(
+		id=desktop_id, label=label or desktop_id, description=description, group=group,
+		bake=bake == "bake",
+		tags=tuple(tag.strip() for tag in tags.split(",") if tag.strip() not in ("", "-")),
+		path=path)
+
+
+@functools.lru_cache(maxsize=1)
+def desktops():
+	"""Desktop per desktops/ subdirectory that has a meta.list, sorted by label. shared/ is not a desktop."""
+	found = []
+	if os.path.isdir(DESKTOPS_DIR):
+		for name in sorted(os.listdir(DESKTOPS_DIR)):
+			path = os.path.join(DESKTOPS_DIR, name)
+			if name not in RESERVED_DESKTOP_IDS and os.path.isfile(os.path.join(path, DESKTOP_META)):
+				found.append(load_desktop(path))
+	return tuple(sorted(found, key=lambda entry: entry.label.lower()))
+
+
+def desktop_layers(desktop):
+	"""(label, path) of the desktop, then of each shared directory its tags name, in tag order.
+	Tags without a directory are skipped."""
+	layers = [(desktop.id, desktop.path)]
+	for tag in desktop.tags:
+		path = os.path.join(SHARED_DIR, tag)
+		if TAG_PATTERN.match(tag) and os.path.isdir(path):
+			layers.append((f"shared/{tag}", path))
+	return layers
+
+
+def desktop_packages(desktop):
+	"""Packages from the packages.list of the desktop and its shared directories, without repeats."""
+	packages = []
+	for _label, path in desktop_layers(desktop):
+		list_path = os.path.join(path, PACKAGES_LIST)
+		if not os.path.isfile(list_path):
+			continue
+		for line in read_lines(list_path):
+			for word in line.split():
+				if word not in packages:
+					packages.append(word)
+	return packages
+
+
+def desktop_baked(desktop_id):
+	"""True when the desktop's packages are on the ISO, so it can be installed offline."""
+	return any(entry.id == desktop_id and entry.bake for entry in desktops())
+
+
+def offline_desktop_packages(config):
+	"""Packages the install medium must carry for the chosen desktop. Empty unless it is baked."""
+	chosen = next((entry for entry in desktops() if entry.id == config.desktop and entry.bake), None)
+	return desktop_packages(chosen) if chosen else []
+
+
+def desktop_problems():
+	"""Messages for desktop directories the installer can't use."""
+	if not os.path.isdir(DESKTOPS_DIR):
+		return ["desktops/ is missing"]
+	problems = []
+	for name in sorted(os.listdir(DESKTOPS_DIR)):
+		path = os.path.join(DESKTOPS_DIR, name)
+		if name == "shared" or not os.path.isdir(path):
+			continue
+		if name in RESERVED_DESKTOP_IDS:
+			problems.append(f"desktops/{name}: '{name}' is a reserved name")
+		elif not os.path.isfile(os.path.join(path, DESKTOP_META)):
+			problems.append(f"desktops/{name}: no {DESKTOP_META}")
+		else:
+			entry = load_desktop(path)
+			if entry.group not in dict(DESKTOP_GROUPS):
+				problems.append(f"desktops/{name}: unknown group '{entry.group}'")
+			problems += [f"desktops/{name}: invalid tag '{tag}'"
+						 for tag in entry.tags if not TAG_PATTERN.match(tag)]
+	return problems
 
 
 def extras_rows():

@@ -41,7 +41,7 @@ SCREEN_FOOTER = "  Tab/↑↓ navigate  Enter select  Esc back"
 SPLASH_FOOTER = "  Tab/↑↓ navigate  Enter select  q quit"
 INTRO_FOOTER = "  Tab/↑↓ navigate  Space toggle  Enter select  q quit"
 QUICK_FOOTER = "  Tab/↑↓ navigate  Enter select"
-QUICK_INSTALL_DESKTOP = "gnome"  # id from wms.list
+QUICK_INSTALL_DESKTOP = "gnome"  # directory name in desktops/
 QUICK_INSTALL_KEYMAP = "us"
 QUICK_INSTALL_LOCALE = "en_US.UTF-8"  # used when the locale can't be derived from the timezone
 QUICK_INSTALL_TIMEZONE = "America/New_York"  # used when timezone detection fails
@@ -329,7 +329,8 @@ class App:
 		fallback = QUICK_INSTALL_LOCALE if (not supported or QUICK_INSTALL_LOCALE in supported) else ""
 		config.locale = detected or config.locale or fallback
 
-		if self.online and any(row[0] == QUICK_INSTALL_DESKTOP for row in utils.wm_rows()):
+		if any(entry.id == QUICK_INSTALL_DESKTOP and (self.online or entry.bake)
+		       for entry in utils.desktops()):
 			config.desktop = QUICK_INSTALL_DESKTOP
 
 		# Automatic partitioning. Only preselect a disk when there is exactly one candidate,

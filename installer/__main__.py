@@ -9,7 +9,7 @@ from .config import Config
 def main():
 	if os.geteuid() != 0:
 		sys.exit("Must be run as root")
-	problems = utils.autodetect_problems()
+	problems = utils.autodetect_problems() + utils.desktop_problems()
 	if problems:
 		sys.exit("\n".join(problems))
 	fake_mode = "--test" in sys.argv[1:]

@@ -43,12 +43,6 @@ STRENGTH_LABELS = ("Very Weak", "Very Weak", "Weak", "Okay", "Strong", "Very Str
 STRENGTH_STYLES = {"Can't be empty": "error", "Very Weak": "error", "Weak": "warning",
                    "Okay": "warning", "Strong": "success", "Very Strong": "success"}
 
-DESKTOP_GROUPS = (
-	("desktop", "Desktop environments"),
-	("wayland", "Wayland window managers"),
-	("x11", "X11 window managers"),
-)
-
 
 def _password_strength(text):
 	if not text:
@@ -977,19 +971,20 @@ def desktop(app):
 	items = []
 	if not app.online:
 		items += [
-			urwid.Text(("warning", "  Offline: only Console only can be installed. Connect for desktops.")),
+			urwid.Text(("warning", "  Offline: only Console only and bundled desktops can be installed.")),
 			urwid.Divider(),
 		]
 	desktop_id, label, package, description = utils.CONSOLE_ROW
 	items += _choice_rows(app, desktop_id, label, package, description)
-	rows = utils.wm_rows()
-	for group, heading in DESKTOP_GROUPS:
-		group_rows = [row for row in rows if row[5] == group]
-		if not group_rows:
+	choices = utils.desktops()
+	for group, heading in utils.DESKTOP_GROUPS:
+		group_choices = [choice for choice in choices if choice.group == group]
+		if not group_choices:
 			continue
 		items += [urwid.Text(("title", f"  {heading}")), urwid.Divider()]
-		for wm_id, label, _repo, _ref, description, _group in group_rows:
-			items += _choice_rows(app, wm_id, label, "", description, enabled=app.online)
+		for choice in group_choices:
+			items += _choice_rows(app, choice.id, choice.label, "", choice.description,
+								  enabled=app.online or choice.bake)
 	if CUSTOM_REPO_ENABLED:
 		if app.online:
 			items.append(_action("  Custom Repo", lambda _: _custom_repo(app)))
@@ -1360,7 +1355,7 @@ def summary(app):
 	             if config.has_swap_partition() else "no")
 	rows = [
 		("Boot mode",      config.boot_mode.upper()),
-		("Install mode",   "online" if config.online else "offline (console only)"),
+		("Install mode",   "online" if config.online else "offline"),
 		("Disk",           config.disk),
 		("Filesystem",     config.filesystem),
 		("Keyboard",       config.keymap),

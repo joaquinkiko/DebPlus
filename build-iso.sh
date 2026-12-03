@@ -110,10 +110,16 @@ preflight() {
 		options/extras.list profile.env; do
 		[ -f "$SCRIPT_DIR/$relative_path" ] || problems+=("missing file $relative_path")
 	done
-	for directory in installer options/custom options/wm; do
+	for directory in installer options/custom desktops; do
 		[ -d "$SCRIPT_DIR/$directory" ] || problems+=("missing directory $directory")
 	done
 	compgen -G "$SCRIPT_DIR/options/*.list" >/dev/null || problems+=("no options/*.list files found")
+	for directory in "$SCRIPT_DIR"/desktops/*/; do
+		directory="${directory%/}"
+		[ -d "$directory" ] || continue
+		[ "$(basename "$directory")" = shared ] && continue
+		[ -f "$directory/meta.list" ] || problems+=("desktops/$(basename "$directory") has no meta.list")
+	done
 	local resolver_config
 	resolver_config="$(resolver_config_path)"
 	[ -f "$resolver_config" ] || problems+=("no resolver config at $resolver_config")
@@ -150,6 +156,46 @@ boot_set() {
 }
 
 word_list() { tr -s ' ' '\n' | sed '/^$/d' | sort -u; }
+
+# Field N (1 label, 2 description, 3 group, 4 bake, 5 tags) of a desktop's meta.list row
+meta_field() {
+	awk -F'|' -v field="$2" '/^[[:space:]]*(#|$)/ { next }
+		{ value = $field; gsub(/^[ \t]+|[ \t]+$/, "", value); print value; exit }' "$1/meta.list"
+}
+
+# Directories of desktops whose meta.list says "bake"
+baked_desktop_dirs() {
+	local desktop_dir
+	for desktop_dir in "$SCRIPT_DIR"/desktops/*/; do
+		desktop_dir="${desktop_dir%/}"
+		[ "$(basename "$desktop_dir")" = shared ] && continue
+		[ -f "$desktop_dir/meta.list" ] || continue
+		if [ "$(meta_field "$desktop_dir" 4)" = bake ]; then
+			echo "$desktop_dir"
+		fi
+	done
+}
+
+# Packages of a desktop and of the shared directories its tags name, one word per line
+desktop_package_words() {
+	local desktop_dir="$1" tag list_file
+	local -a list_files=("$desktop_dir/packages.list")
+	for tag in $(meta_field "$desktop_dir" 5 | tr ',' ' '); do
+		list_files+=("$SCRIPT_DIR/desktops/shared/$tag/packages.list")
+	done
+	for list_file in "${list_files[@]}"; do
+		if [ -f "$list_file" ]; then
+			pkg_list "$list_file"
+		fi
+	done | word_list
+}
+
+baked_desktop_packages() {
+	local desktop_dir
+	while read -r desktop_dir; do
+		desktop_package_words "$desktop_dir"
+	done < <(baked_desktop_dirs)
+}
 
 # ── Chroot helpers ─────────────────────────────────────────────────────
 
@@ -200,7 +246,8 @@ install_installer_payload() {
 	install -m644 "$SCRIPT_DIR/profile.env" "$PAYLOAD_DIR/"
 	install -m644 "$SCRIPT_DIR"/options/*.list "$PAYLOAD_DIR/options/"
 	cp -a "$SCRIPT_DIR/installer" "$PAYLOAD_DIR/"
-	cp -a "$SCRIPT_DIR/options/custom" "$SCRIPT_DIR/options/wm" "$PAYLOAD_DIR/options/"
+	cp -a "$SCRIPT_DIR/options/custom" "$PAYLOAD_DIR/options/"
+	cp -a "$SCRIPT_DIR/desktops" "$PAYLOAD_DIR/"
 }
 
 build_live_rootfs() {
@@ -277,6 +324,11 @@ build_base_image() {
 		# NVIDIA rows go in their own passes below: the open and proprietary DKMS packages may conflict
 		baked_extras "$SCRIPT_DIR/options/extras.list" | grep -v nvidia || true
 	} | word_list > "$TARGET_DIR/tmp/common.pkgs"
+	# Each baked desktop gets its own download pass, since desktops may conflict with each other
+	local desktop_dir
+	while read -r desktop_dir; do
+		desktop_package_words "$desktop_dir" > "$TARGET_DIR/tmp/desktop-$(basename "$desktop_dir").pkgs"
+	done < <(baked_desktop_dirs)
 	boot_set uefi | word_list > "$TARGET_DIR/tmp/uefi.pkgs"
 	boot_set bios | word_list > "$TARGET_DIR/tmp/bios.pkgs"
 	baked_extras "$SCRIPT_DIR/options/extras.list" | grep -E 'nvidia-open-kernel-dkms|nvidia-settings' |
@@ -300,6 +352,10 @@ apt-get install -y --no-install-recommends $(cat /tmp/base.pkgs)
 apt-get clean
 for package_set in common uefi bios nvidia_open nvidia_legacy; do
 	apt-get install -y --download-only --no-install-recommends $(cat /tmp/$package_set.pkgs)
+done
+for desktop_set in /tmp/desktop-*.pkgs; do
+	[ -f "$desktop_set" ] || continue
+	apt-get install -y --download-only --no-install-recommends $(cat "$desktop_set")
 done
 
 # Per-install identity is created by the installer
@@ -339,7 +395,7 @@ verify_repo() {
 	local package_name
 	while read -r package_name; do
 		grep -qx "Package: $package_name" "$REPO_DIR/Packages" || die "repo is missing $package_name"
-	done < <({ boot_set uefi; boot_set bios; } | tr ' ' '\n' | sed '/^$/d')
+	done < <({ boot_set uefi; boot_set bios; baked_desktop_packages; } | tr ' ' '\n' | sed '/^$/d')
 }
 
 # ── Boot files and ISO ─────────────────────────────────────────────────

@@ -13,6 +13,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import termios
 import textwrap
 import threading
@@ -791,12 +792,14 @@ def _download_ok(packages, options, flags=()):
 	"""Fetch and verify the .debs without unpacking. True when everything downloaded."""
 	return _apt_ok([*options, "install", "-y", "--download-only", *flags, *packages])
 
-def _apt_install(packages, options, flags=(), online=True):
-	"""Install the valid packages in one apt call. Returns every package not installed."""
+def _apt_install(packages, options, flags=(), online=True, strict=False):
+	"""Install the valid packages in one apt call. Returns every package not installed.
+
+	With strict, a single invalid package means nothing is installed."""
 	if not packages:
 		return []
 	valid, invalid = _installable(packages, options, flags)
-	if not valid:
+	if not valid or (strict and invalid):
 		return list(invalid)
 	if online and not _download_ok(valid, options, flags):
 		_log("Download failed, nothing was installed")
@@ -1078,39 +1081,177 @@ def create_users(config: Config):
 
 # ── Desktop, window manager, optional packages ────────────────────────
 
-def _fetch_wm_source(repo, ref, clone_path):
-	"""Place window manager source at clone_path inside the target. Returns success."""
-	if repo.startswith("/"):
-		try:
-			shutil.copytree(repo, f"{MNT}{clone_path}", dirs_exist_ok=True)
-		except OSError as error:
-			_log(f"Cannot copy {repo}: {error}")
-			return False
-		return True
-	branch = [] if ref == "-" else ["--branch", ref]
-	return _chroot_ok(["git", "clone", "--depth", "1", *branch, "--", repo, clone_path])
+CUSTOM_DESKTOP_PARENT = "/run/debplus"
+DESKTOP_SCRIPT_STAGED = "/tmp/debplus-desktop.sh"
+UNTRACKED_PLACEHOLDER = ".gitkeep"
 
 
-def install_window_manager(config: Config) -> bool:
-	if config.desktop == "custom":
-		entry = ("custom", "Custom repo", config.custom_repo, "-", "")
-	else:
-		entry = next((row for row in utils.wm_rows() if row[0] == config.desktop), None)
-	if entry is None:
-		return True
-	wm_id, label, repo, ref = entry[:4]
-	msg(f"Fetching {label}")
+def _clone_custom_desktop(url):
+	"""Clone a custom desktop repo onto the live system. Returns the checkout path, or None."""
+	os.makedirs(CUSTOM_DESKTOP_PARENT, exist_ok=True)
+	checkout = tempfile.mkdtemp(prefix="custom-desktop-", dir=CUSTOM_DESKTOP_PARENT)
+	if _execute(["git", "clone", "--depth", "1", "--", url, checkout]) == 0:
+		return checkout
+	shutil.rmtree(checkout, ignore_errors=True)
+	return None
 
-	clone_path = f"/tmp/wm-{wm_id}"
+
+def _desktop_env(config: Config, desktop):
+	"""Variables for the desktop's scripts. They run inside the target, so they can't read the config."""
+	return [
+		f"DEBPLUS_USER={config.username}",
+		f"DEBPLUS_HOME=/home/{config.username}",
+		f"DEBPLUS_DESKTOP={desktop.id}",
+		f"DEBPLUS_TAGS={','.join(desktop.tags)}",
+		f"DEBPLUS_BOOT_MODE={config.boot_mode}",
+		f"DEBPLUS_ONLINE={int(config.online)}",
+		"DEBIAN_FRONTEND=noninteractive",
+	]
+
+
+def _run_desktop_script(path, env):
+	"""Run one script inside the target. Returns success."""
 	try:
-		if not _fetch_wm_source(repo, ref, clone_path):
-			_log(f"{label} source unavailable.")
-			return False
-		msg(f"Installing {label}")
-		return _report(label, _chroot_ok(["bash", f"{clone_path}/install.sh"]),
-		               "Fix it from Shell, or rerun its install.sh.")
+		shutil.copy2(path, f"{MNT}{DESKTOP_SCRIPT_STAGED}")
+		return _chroot_ok(["env", *env, "bash", DESKTOP_SCRIPT_STAGED])
 	finally:
-		_try(["rm", "-rf", f"{MNT}{clone_path}"])
+		_remove(f"{MNT}{DESKTOP_SCRIPT_STAGED}")
+
+
+def _run_desktop_scripts(layers, name, env):
+	"""Run name from the desktop, then from each shared directory. Stops at the first failure."""
+	for label, path in layers:
+		script = os.path.join(path, name)
+		if not os.path.isfile(script):
+			continue
+		msg(f"Running {label}/{name}")
+		if not _run_desktop_script(script, env):
+			_log(f"{label}/{name} failed. Fix it from Shell, or rerun the script.")
+			return False
+	return True
+
+
+def _copy_tree(source, target, owner=None):
+	"""Copy the files under source into target, making directories as needed.
+
+	Directories that already exist keep their mode and files that exist are replaced.
+	owner is a (uid, gid) applied to everything written, or None to leave it root-owned."""
+	for directory, subdirs, files in os.walk(source):
+		relative = os.path.relpath(directory, source)
+		destination = target if relative == "." else os.path.join(target, relative)
+		if not os.path.isdir(destination):
+			os.makedirs(destination)
+			shutil.copymode(directory, destination)
+		if owner and relative != ".":
+			os.chown(destination, *owner)
+		linked_dirs = [name for name in subdirs if os.path.islink(os.path.join(directory, name))]
+		for name in [*files, *linked_dirs]:
+			if name == UNTRACKED_PLACEHOLDER:
+				continue
+			source_path = os.path.join(directory, name)
+			destination_path = os.path.join(destination, name)
+			if os.path.islink(destination_path) or os.path.isfile(destination_path):
+				os.remove(destination_path)
+			if os.path.islink(source_path):
+				os.symlink(os.readlink(source_path), destination_path)
+				if owner:
+					os.lchown(destination_path, *owner)
+			else:
+				shutil.copy2(source_path, destination_path)
+				if owner:
+					os.chown(destination_path, *owner)
+
+
+def _user_ids(username):
+	"""(uid, gid) of a user inside the target."""
+	ids = []
+	for flag in ("-u", "-g"):
+		result = subprocess.run(["chroot", MNT, "id", flag, username],
+								capture_output=True, text=True, check=True)
+		ids.append(int(result.stdout))
+	return tuple(ids)
+
+
+def copy_desktop_files(config: Config, layers):
+	"""Copy each layer's root/ onto / and user/ into the new user's home. Shared directories go
+	first and the desktop's own files last, so the desktop wins any clash."""
+	home = f"{MNT}/home/{config.username}"
+	owner = _user_ids(config.username)
+	for label, path in [*layers[1:], layers[0]]:
+		for source, target, ids in ((os.path.join(path, "root"), MNT, None),
+									(os.path.join(path, "user"), home, owner)):
+			if os.path.isdir(source):
+				msg(f"Copying {label} files")
+				_copy_tree(source, target, ids)
+
+
+def _install_desktop_packages(config: Config, packages, refresh):
+	"""Install every desktop package or none. refresh re-reads package lists first, for a pre
+	script that added a source. Returns success."""
+	if config.online:
+		if refresh:
+			msg("Getting package lists (apt update)")
+			if not _apt_ok(["update"]):
+				_log("apt update failed after the pre scripts")
+				return False
+		msg("Installing desktop packages (apt)")
+		missed = _apt_install(packages, [], NO_RECOMMENDS, online=True, strict=True)
+		_chroot_ok(["apt-get", "clean"])
+	else:
+		with _local_repo():
+			msg("Getting package lists from the install medium (apt)")
+			if not _apt_ok([*LOCAL_APT_OPTIONS, "update"]):
+				_log("apt update failed on the install medium's repo")
+				return False
+			msg("Installing desktop packages from the install medium (apt)")
+			missed = _apt_install(packages, LOCAL_APT_OPTIONS, NO_RECOMMENDS, online=False, strict=True)
+	if missed:
+		_log(f"Desktop packages not installed: {', '.join(missed)}")
+		return False
+	return True
+
+
+def _install_desktop(config: Config, desktop):
+	"""pre scripts, packages, files, post scripts. The first failure skips the rest."""
+	layers = utils.desktop_layers(desktop)
+	env = _desktop_env(config, desktop)
+	msg(f"Preparing {desktop.label}")
+	if not _run_desktop_scripts(layers, "pre.sh", env):
+		return False
+	packages = utils.desktop_packages(desktop)
+	has_pre = any(os.path.isfile(os.path.join(path, "pre.sh")) for _label, path in layers)
+	if packages and not _install_desktop_packages(config, packages, has_pre):
+		return False
+	try:
+		copy_desktop_files(config, layers)
+	except (OSError, subprocess.CalledProcessError) as error:
+		_log(f"Copying desktop files failed: {error}")
+		return False
+	if not _run_desktop_scripts(layers, "post.sh", env):
+		return False
+	ok(f"{desktop.label} installed")
+	return True
+
+
+def install_desktop(config: Config) -> bool:
+	"""Install the chosen desktop from its directory under desktops/. Returns success."""
+	if config.desktop in ("", "console"):
+		return True
+	checkout = None
+	if config.desktop == "custom":
+		msg("Fetching custom desktop")
+		checkout = _clone_custom_desktop(config.custom_repo)
+		desktop = utils.load_desktop(checkout, "custom") if checkout else None
+	else:
+		desktop = next((entry for entry in utils.desktops() if entry.id == config.desktop), None)
+	try:
+		if desktop is None:
+			_log(f"Desktop '{config.desktop}' is not available.")
+			return False
+		return _install_desktop(config, desktop)
+	finally:
+		if checkout:
+			shutil.rmtree(checkout, ignore_errors=True)
 
 
 def _unmet(requirement, failed_names):
@@ -1434,8 +1575,8 @@ def run_install(config: Config):
 	failures = Failures()
 
 	def desktop_stage():
-		if not install_window_manager(config):
-			failures.add("Window manager")
+		if not install_desktop(config):
+			failures.add("Desktop")
 
 	def extras_stage():
 		install_extras(config, failures, config.online)

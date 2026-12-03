@@ -2,7 +2,7 @@ import math
 from dataclasses import dataclass, field
 
 from .utils import (BOOT_PARTITION_GIB, ESP_RESERVE_GIB, MIN_DISK_GIB, MIN_HOME_GIB, MIRROR, disk_bytes,
-                    boot_reserve_mib, dkms_packages, firewall_default_ids)
+                    boot_reserve_mib, desktop_baked, dkms_packages, firewall_default_ids)
 
 # Fields that must be set before Install unlocks. Everything else is optional.
 REQUIRED_FIELDS = (
@@ -24,7 +24,7 @@ class Config:
 	username: str = ""
 	user_pass: str = ""
 	root_pass: str = ""  # blank disables root login
-	desktop: str = ""  # id from wms.list, "console" for none, "custom" for a git URL
+	desktop: str = ""  # directory name in desktops/, "console" for none, "custom" for a git URL
 	custom_repo: str = ""  # git URL, used when desktop == "custom"
 	components: list = field(default_factory=list)
 	hardware_packages: list = field(default_factory=list)
@@ -69,7 +69,7 @@ class Config:
 		self.online = online
 		if online:
 			return
-		if self.desktop not in ("", "console"):
+		if self.desktop not in ("", "console") and not desktop_baked(self.desktop):
 			self.desktop = ""
 		self.custom_repo = ""
 		self.mirror = MIRROR
