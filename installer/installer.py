@@ -1240,7 +1240,27 @@ def _remove_desktop_packages(removals):
 	return True
 
 
-def _install_desktop(config: Config, desktop):
+def _install_recommended(config: Config, packages, failures: Failures):
+	"""Install recommend.list packages. A failure is recorded and the install goes on."""
+	if config.online:
+		msg("Installing recommended apps (apt)")
+		missed = _apt_install(packages, [], NO_RECOMMENDS, online=True)
+		_chroot_ok(["apt-get", "clean"])
+	else:
+		with _local_repo():
+			msg("Getting package lists from the install medium (apt)")
+			if not _apt_ok([*LOCAL_APT_OPTIONS, "update"]):
+				_log("apt update failed on the install medium's repo")
+				failures.add("Recommended apps")
+				return
+			msg("Installing recommended apps from the install medium (apt)")
+			missed = _apt_install(packages, LOCAL_APT_OPTIONS, NO_RECOMMENDS, online=False)
+	for package in missed:
+		_log(f"Recommended app failed: {package}")
+		failures.add(f"Recommended app: {package}", [package])
+
+
+def _install_desktop(config: Config, desktop, failures: Failures):
 	"""pre scripts, packages, files, post scripts. The first failure skips the rest."""
 	layers = utils.desktop_layers(desktop)
 	env = _desktop_env(config, desktop)
@@ -1254,6 +1274,11 @@ def _install_desktop(config: Config, desktop):
 	removals = utils.desktop_removals(desktop)
 	if removals and not _remove_desktop_packages(removals):
 		return False
+	recommended, replaced = utils.desktop_recommendations(desktop, config.selected_packages())
+	if replaced and not _remove_desktop_packages(replaced):
+		failures.add("Removing apps replaced by your extras")
+	if recommended:
+		_install_recommended(config, recommended, failures)
 	try:
 		copy_desktop_files(config, layers)
 	except (OSError, subprocess.CalledProcessError) as error:
@@ -1265,7 +1290,7 @@ def _install_desktop(config: Config, desktop):
 	return True
 
 
-def install_desktop(config: Config) -> bool:
+def install_desktop(config: Config, failures: Failures) -> bool:
 	"""Install the chosen desktop from its directory under desktops/. Returns success."""
 	if config.desktop in ("", "console"):
 		return True
@@ -1280,7 +1305,7 @@ def install_desktop(config: Config) -> bool:
 		if desktop is None:
 			_log(f"Desktop '{config.desktop}' is not available.")
 			return False
-		return _install_desktop(config, desktop)
+		return _install_desktop(config, desktop, failures)
 	finally:
 		if checkout:
 			shutil.rmtree(checkout, ignore_errors=True)
@@ -1607,7 +1632,7 @@ def run_install(config: Config):
 	failures = Failures()
 
 	def desktop_stage():
-		if not install_desktop(config):
+		if not install_desktop(config, failures):
 			failures.add("Desktop")
 
 	def extras_stage():

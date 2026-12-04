@@ -176,6 +176,21 @@ baked_desktop_dirs() {
 	done
 }
 
+# Packages named by the recommend.list rows (section | packages) of a desktop and of its shared
+# directories. Any of them may be installed depending on the user's extras, so all are baked.
+desktop_recommend_words() {
+	local desktop_dir="$1" tag list_file
+	local -a list_files=("$desktop_dir/recommend.list")
+	for tag in $(meta_field "$desktop_dir" 5 | tr ',' ' '); do
+		list_files+=("$SCRIPT_DIR/desktops/shared/$tag/recommend.list")
+	done
+	for list_file in "${list_files[@]}"; do
+		if [ -f "$list_file" ]; then
+			pkg_list "$list_file" | awk -F'|' 'NF >= 2 { print $2 }'
+		fi
+	done
+}
+
 # Packages of a desktop and of the shared directories its tags name, one word per line
 desktop_package_words() {
 	local desktop_dir="$1" tag list_file
@@ -183,11 +198,14 @@ desktop_package_words() {
 	for tag in $(meta_field "$desktop_dir" 5 | tr ',' ' '); do
 		list_files+=("$SCRIPT_DIR/desktops/shared/$tag/packages.list")
 	done
-	for list_file in "${list_files[@]}"; do
-		if [ -f "$list_file" ]; then
-			pkg_list "$list_file"
-		fi
-	done | word_list
+	{
+		for list_file in "${list_files[@]}"; do
+			if [ -f "$list_file" ]; then
+				pkg_list "$list_file"
+			fi
+		done
+		desktop_recommend_words "$desktop_dir"
+	} | word_list
 }
 
 baked_desktop_packages() {

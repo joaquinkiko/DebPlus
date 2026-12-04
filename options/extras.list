@@ -50,9 +50,9 @@ hardware|Firmware|firmware-misc-nonfree|Misc hardware firmware|non-free-firmware
 hardware|Firmware|fwupd|Firmware updates (LVFS)|-|bake
 
 # Software
-software|Browsers|firefox-esr|Firefox ESR|-
+software|Browser|firefox-esr|Firefox ESR|-
 
-software|Terminals|kitty|Kitty|-
+software|Terminal|kitty|Kitty|-
 
 software|File Manager|thunar|Thunar|-
 software|File Manager|nemo|Nemo|-
@@ -60,7 +60,6 @@ software|File Manager|dolphin|Dolphin|-
 
 software|Media|vlc|VLC media player|-
 software|Media|mpv|MPV media player|-
-software|Media|imv|IMV Image Viewer|-
 
 software|Media Editor|gimp|Gimp|-
 software|Media Editor|krita|Krita|-

@@ -37,6 +37,7 @@ CONSOLE_ROW = ("console", "Console only", "-", "No desktop, text console only")
 DESKTOP_META = "meta.list"
 PACKAGES_LIST = "packages.list"
 REMOVE_LIST = "remove.list"
+RECOMMEND_LIST = "recommend.list"
 RESERVED_DESKTOP_IDS = ("console", "custom", "shared")
 TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 DESKTOP_GROUPS = (
@@ -625,10 +626,48 @@ def desktop_baked(desktop_id):
 	return any(entry.id == desktop_id and entry.bake for entry in desktops())
 
 
+def extras_sections():
+	"""Package or custom id -> lowercase section name, for every extras.list and custom.list row."""
+	sections = {package: section.lower()
+	            for _menu, section, package, _label, _requires in extras_rows()}
+	sections.update({custom_id: section.lower()
+	                 for custom_id, _menu, section, _label, _script, _requires in custom_rows()})
+	return sections
+
+
+def desktop_recommendations(desktop, selected):
+	"""(install, remove) from the recommend.list rows (section | packages) of the desktop and its
+	shared directories. With no extra selected from a row's section, its packages are installed,
+	unless the desktop already installs them. With one selected, its packages are removed, unless
+	a selected extra includes them."""
+	sections = extras_sections()
+	covered = {sections[entry] for entry in selected if entry in sections}
+	chosen = {word for entry in selected for word in entry.split()}
+	have = set(desktop_packages(desktop))
+	install = []
+	remove = []
+	for _label, path in desktop_layers(desktop):
+		list_path = os.path.join(path, RECOMMEND_LIST)
+		if not os.path.isfile(list_path):
+			continue
+		for row in _rows(list_path):
+			if len(row) < 2:
+				continue
+			for word in row[1].split():
+				if row[0].lower() not in covered:
+					if word not in have and word not in install:
+						install.append(word)
+				elif word not in chosen and word not in remove:
+					remove.append(word)
+	return install, [word for word in remove if word not in install]
+
+
 def offline_desktop_packages(config):
 	"""Packages the install medium must carry for the chosen desktop. Empty unless it is baked."""
 	chosen = next((entry for entry in desktops() if entry.id == config.desktop and entry.bake), None)
-	return desktop_packages(chosen) if chosen else []
+	if not chosen:
+		return []
+	return desktop_packages(chosen) + desktop_recommendations(chosen, config.selected_packages())[0]
 
 
 def desktop_problems():

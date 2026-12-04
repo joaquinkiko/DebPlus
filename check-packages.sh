@@ -98,6 +98,7 @@ col options/extras.list 3 | sort -u > "$TMP/extras_pkgs"
 col options/custom.list 1 | sort -u > "$TMP/custom_ids"
 col options/components.list 1 | sort -u > "$TMP/component_ids"
 words_of_col options/extras.list 3 | cut -f2 | sort -u > "$TMP/extras_words"
+{ col options/extras.list 2; col options/custom.list 3; } | tr 'A-Z' 'a-z' | sort -u > "$TMP/sections"
 { cat "$TMP/component_ids" "$TMP/custom_ids" "$TMP/extras_words"; echo i386; echo -; } |
 	sort -u > "$TMP/valid_req"
 
@@ -197,13 +198,31 @@ desktop_words() { # id [list]
 	done | awk 'NF && !seen[$0]++'
 }
 
+# Paths of the recommend.list files a desktop reads: its own, then those of its shared tags.
+recommend_files() { # id
+	_dir="$DESKTOPS/$1"
+	echo "$_dir/recommend.list"
+	for _tag in $(meta_field "$_dir" 5 | tr ',' ' '); do
+		echo "$DESKTOPS/shared/$_tag/recommend.list"
+	done
+}
+
+# Packages in column 2 of those files, one per line.
+recommend_words() { # id
+	recommend_files "$1" | while IFS= read -r _list; do
+		if [ -f "$_list" ]; then
+			strip "$_list" | awk -F'|' 'NF >= 2 { print $2 }' | tr -s ' \t' '\n'
+		fi
+	done | awk 'NF && !seen[$0]++'
+}
+
 # Files the installer never reads, bad root/user entries, and script syntax.
 check_layer() { # dir rel kind
 	for entry in "$1"/* "$1"/.[!.]*; do
 		if [ ! -e "$entry" ] && [ ! -L "$entry" ]; then continue; fi
 		name=$(basename "$entry")
 		case $name in
-			packages.list|remove.list|pre.sh|post.sh|root|user|.gitkeep) ;;
+			packages.list|remove.list|recommend.list|pre.sh|post.sh|root|user|.gitkeep) ;;
 			meta.list)
 				if [ "$3" != desktop ]; then
 					warn "$2/meta.list: only desktops read meta.list, not shared directories"
@@ -280,7 +299,7 @@ for dir in "$DESKTOPS"/*/; do
 	fi
 	# needs_mok() only looks at hardware and software picks, so a DKMS package hidden in a
 	# desktop would be built unsigned, and on Secure Boot it would not load.
-	for pkg in $(desktop_words "$id"); do
+	for pkg in $(desktop_words "$id") $(recommend_words "$id"); do
 		if grep -qxF -- "$pkg" "$TMP/dkms_pkgs"; then
 			problem "$rel: '$pkg' builds DKMS modules. Offer it from extras.list so Secure Boot signing is set up"
 		fi
@@ -288,6 +307,24 @@ for dir in "$DESKTOPS"/*/; do
 	for pkg in $(desktop_words "$id" remove.list); do
 		if desktop_words "$id" | grep -qxF -- "$pkg"; then
 			warn "$rel: '$pkg' is in both packages.list and remove.list"
+		fi
+	done
+	recommend_files "$id" | while IFS= read -r list; do
+		if [ ! -f "$list" ]; then continue; fi
+		strip "$list" | awk -F'|' -v f="${list#"$ROOT"/}" -v sections="$TMP/sections" \
+			-v problems="$PROBLEMS" -v warnings="$WARNINGS" '
+			BEGIN { while ((getline l < sections) > 0) s[l] = 1 }
+			{ x = tolower($1); gsub(/^[ \t]+|[ \t]+$/, "", x)
+			  p = $2; gsub(/^[ \t]+|[ \t]+$/, "", p)
+			  if (NF < 2 || x == "" || p == "") {
+			  	printf "%s: expected section | packages, found: %s\n", f, $0 >> problems
+			  } else if (!(x in s)) {
+			  	printf "%s: section \x27%s\x27 matches no extras.list or custom.list section, so it always installs\n", f, x >> warnings
+			  } }'
+	done
+	for pkg in $(recommend_words "$id"); do
+		if desktop_words "$id" remove.list | grep -qxF -- "$pkg"; then
+			warn "$rel: '$pkg' is in both recommend.list and remove.list"
 		fi
 	done
 	if [ "$bake" = bake ]; then
@@ -328,6 +365,9 @@ ALL="$TMP/all_names"   # file<TAB>name
 	for list in "$ROOT"/desktops/*/packages.list "$ROOT"/desktops/shared/*/packages.list \
 	            "$ROOT"/desktops/*/remove.list "$ROOT"/desktops/shared/*/remove.list; do
 		if [ -f "$list" ]; then words_of_plain "${list#"$ROOT"/}"; fi
+	done
+	for list in "$ROOT"/desktops/*/recommend.list "$ROOT"/desktops/shared/*/recommend.list; do
+		if [ -f "$list" ]; then words_of_col "${list#"$ROOT"/}" 2; fi
 	done
 } 2>/dev/null | grep -v '^$' > "$ALL" || true
 
@@ -460,7 +500,8 @@ else
 		[ -f "${dir}meta.list" ] || continue
 		id=$(basename "$dir")
 		if [ "$id" = shared ]; then continue; fi
-		desktop_words "$id" | simulate "desktops/$id (with its shared tags)"
+		{ desktop_words "$id"; recommend_words "$id"; } |
+			simulate "desktops/$id (with its shared tags and recommended apps)"
 	done
 fi
 
