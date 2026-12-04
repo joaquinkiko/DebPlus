@@ -91,10 +91,7 @@ software|Gaming|mangohud|MangoHUD|-
 software|Gaming|gamescope|gamescope|contrib
 software|Gaming|retroarch|RetroArch|-
 
-software|Fonts|fonts-recommended|Recommended Fonts|-
 software|Fonts|fonts-font-awesome|Font Awesome|-
-software|Fonts|fonts-noto-core fonts-noto-mono|Noto fonts|-
-software|Fonts|fonts-noto-color-emoji|Emoji font|-
 software|Fonts|fonts-noto-cjk|Chinese, Japanese, Korean fonts|-
 
 software|Text Editing|vim|Vim|-

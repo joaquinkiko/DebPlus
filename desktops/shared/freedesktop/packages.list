@@ -2,3 +2,7 @@ xdg-user-dirs
 xdg-utils
 xdg-desktop-portal
 pkexec
+fonts-noto-core
+fonts-noto-color-emoji
+fonts-liberation
+fonts-dejavu-core
