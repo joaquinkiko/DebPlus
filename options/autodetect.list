@@ -24,7 +24,6 @@ wifi|17cb|firmware-atheros|add
 wifi|14e4|firmware-brcm80211|add
 wifi|14c3|firmware-mediatek|add
 wifi|0e8d|firmware-mediatek|add
-broadcom-legacy|*|broadcom-sta-dkms|add
 bluetooth|*|bluez|add
 audio|8086|firmware-sof-signed|add
 usb|06cb|fprintd libpam-fprintd|suggest
