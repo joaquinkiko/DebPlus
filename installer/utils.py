@@ -36,6 +36,7 @@ BOOT_PATH = os.path.join(PACKAGES_DIR, "boot.list")
 CONSOLE_ROW = ("console", "Console only", "-", "No desktop, text console only")
 DESKTOP_META = "meta.list"
 PACKAGES_LIST = "packages.list"
+REMOVE_LIST = "remove.list"
 RESERVED_DESKTOP_IDS = ("console", "custom", "shared")
 TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 DESKTOP_GROUPS = (
@@ -595,18 +596,28 @@ def desktop_layers(desktop):
 	return layers
 
 
-def desktop_packages(desktop):
-	"""Packages from the packages.list of the desktop and its shared directories, without repeats."""
-	packages = []
+def _layer_words(desktop, list_name):
+	"""Words from list_name in the desktop and its shared directories, without repeats."""
+	words = []
 	for _label, path in desktop_layers(desktop):
-		list_path = os.path.join(path, PACKAGES_LIST)
+		list_path = os.path.join(path, list_name)
 		if not os.path.isfile(list_path):
 			continue
 		for line in read_lines(list_path):
 			for word in line.split():
-				if word not in packages:
-					packages.append(word)
-	return packages
+				if word not in words:
+					words.append(word)
+	return words
+
+
+def desktop_packages(desktop):
+	"""Packages from the packages.list of the desktop and its shared directories, without repeats."""
+	return _layer_words(desktop, PACKAGES_LIST)
+
+
+def desktop_removals(desktop):
+	"""Packages from the remove.list of the desktop and its shared directories, without repeats."""
+	return _layer_words(desktop, REMOVE_LIST)
 
 
 def desktop_baked(desktop_id):

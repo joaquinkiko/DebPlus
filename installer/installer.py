@@ -1211,6 +1211,35 @@ def _install_desktop_packages(config: Config, packages, refresh):
 	return True
 
 
+def _installed_only(names):
+	"""The names dpkg reports as installed in the target. Unknown or absent names are dropped."""
+	result = subprocess.run(
+		["chroot", MNT, "dpkg-query", "-W", "-f=${Package} ${db:Status-Abbrev}\n", *names],
+		stdin=subprocess.DEVNULL, capture_output=True, text=True)
+	rows = (line.split() for line in result.stdout.splitlines())
+	return [row[0] for row in rows if len(row) == 2 and row[1] == "ii"]
+
+
+def _remove_desktop_packages(removals):
+	"""Purge the remove.list packages, then autoremove what only they needed. Returns success."""
+	doomed = _installed_only(removals)
+	skipped = sorted(set(removals) - set(doomed))
+	if skipped:
+		_log(f"remove.list: not installed, skipped: {', '.join(skipped)}")
+	if not doomed:
+		return True
+	msg("Removing unwanted desktop packages (apt)")
+	if not _apt_ok(["remove", "--purge", "-y", *doomed]):
+		_log(f"Removing desktop packages failed: {', '.join(doomed)}")
+		_repair_dpkg([])
+		return False
+	if not _apt_ok(["autoremove", "--purge", "-y"]):
+		_log("apt autoremove failed after removing desktop packages")
+		_repair_dpkg([])
+		return False
+	return True
+
+
 def _install_desktop(config: Config, desktop):
 	"""pre scripts, packages, files, post scripts. The first failure skips the rest."""
 	layers = utils.desktop_layers(desktop)
@@ -1221,6 +1250,9 @@ def _install_desktop(config: Config, desktop):
 	packages = utils.desktop_packages(desktop)
 	has_pre = any(os.path.isfile(os.path.join(path, "pre.sh")) for _label, path in layers)
 	if packages and not _install_desktop_packages(config, packages, has_pre):
+		return False
+	removals = utils.desktop_removals(desktop)
+	if removals and not _remove_desktop_packages(removals):
 		return False
 	try:
 		copy_desktop_files(config, layers)

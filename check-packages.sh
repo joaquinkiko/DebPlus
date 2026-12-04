@@ -185,11 +185,12 @@ meta_field() {
 }
 
 # Packages of a desktop and of the shared directories its tags name, one per line.
-desktop_words() { # id
+desktop_words() { # id [list]
+	_file=${2:-packages.list}
 	_dir="$DESKTOPS/$1"
-	set -- "$_dir/packages.list"
+	set -- "$_dir/$_file"
 	for _tag in $(meta_field "$_dir" 5 | tr ',' ' '); do
-		set -- "$@" "$DESKTOPS/shared/$_tag/packages.list"
+		set -- "$@" "$DESKTOPS/shared/$_tag/$_file"
 	done
 	for _list in "$@"; do
 		if [ -f "$_list" ]; then strip "$_list" | tr -s ' \t' '\n'; fi
@@ -202,7 +203,7 @@ check_layer() { # dir rel kind
 		if [ ! -e "$entry" ] && [ ! -L "$entry" ]; then continue; fi
 		name=$(basename "$entry")
 		case $name in
-			packages.list|pre.sh|post.sh|root|user|.gitkeep) ;;
+			packages.list|remove.list|pre.sh|post.sh|root|user|.gitkeep) ;;
 			meta.list)
 				if [ "$3" != desktop ]; then
 					warn "$2/meta.list: only desktops read meta.list, not shared directories"
@@ -284,6 +285,11 @@ for dir in "$DESKTOPS"/*/; do
 			problem "$rel: '$pkg' builds DKMS modules. Offer it from extras.list so Secure Boot signing is set up"
 		fi
 	done
+	for pkg in $(desktop_words "$id" remove.list); do
+		if desktop_words "$id" | grep -qxF -- "$pkg"; then
+			warn "$rel: '$pkg' is in both packages.list and remove.list"
+		fi
+	done
 	if [ "$bake" = bake ]; then
 		for script in pre.sh post.sh; do
 			warn_if_networked "$dir/$script" "$rel/$script"
@@ -319,7 +325,8 @@ ALL="$TMP/all_names"   # file<TAB>name
 	words_of_col packages/boot.list 2
 	words_of_col packages/optional.list 1
 	words_of_col options/extras.list 3
-	for list in "$ROOT"/desktops/*/packages.list "$ROOT"/desktops/shared/*/packages.list; do
+	for list in "$ROOT"/desktops/*/packages.list "$ROOT"/desktops/shared/*/packages.list \
+	            "$ROOT"/desktops/*/remove.list "$ROOT"/desktops/shared/*/remove.list; do
 		if [ -f "$list" ]; then words_of_plain "${list#"$ROOT"/}"; fi
 	done
 } 2>/dev/null | grep -v '^$' > "$ALL" || true
