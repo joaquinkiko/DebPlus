@@ -1046,14 +1046,34 @@ def _on_package_toggle(_box, state, user_data):
 	refresh()
 
 
-def _package_row(app, menu, package, label, requirement, refresh):
-	"""One row per package: a checkbox while its requirement is met, otherwise a note of what it needs."""
+def _desktop_defaults(config):
+	"""Words the chosen desktop installs by default from its recommend.list layers."""
+	desktop = next((entry for entry in utils.desktops() if entry.id == config.desktop), None)
+	if not desktop:
+		return set()
+	install, _remove = utils.desktop_recommendations(desktop, [])
+	return set(install)
+
+
+def _bundled_packages(config):
+	"""Words the chosen desktop installs through its packages.list layers."""
+	desktop = next((entry for entry in utils.desktops() if entry.id == config.desktop), None)
+	return set(utils.desktop_packages(desktop)) if desktop else set()
+
+
+def _package_row(app, menu, package, label, requirement, refresh, bundled, defaults):
+	"""One row per package: fixed when bundled, a checkbox while its requirement is met, otherwise a note of what it needs."""
+	if set(package.split()) <= bundled:
+		return urwid.Text([("success", "  [X] "), ("label", label), ("unset", "  bundled with desktop")])
 	chosen = getattr(app.config, f"{menu}_packages")
 	if not app.online and utils.needs_network(package):
 		return urwid.Text(("unset", f"  {label}  needs internet"))
 	if _requirements_met(app.config, requirement):
+		markup = [("label", f"  {label}")]
+		if set(package.split()) <= defaults:
+			markup.append(("unset", "  desktop default"))
 		return urwid.CheckBox(
-			f"  {label}", state=package in chosen,
+			markup, state=package in chosen,
 			on_state_change=_on_package_toggle,
 			user_data=(app, f"{menu}_packages", package, refresh))
 	return urwid.Text(("unset", f"  {label}  requires {requirement}"))
@@ -1079,6 +1099,8 @@ def _live_screen(app, title, build, footer_text=None):
 
 
 def _extras_items(app, menu, refresh):
+	bundled = _bundled_packages(app.config)
+	defaults = _desktop_defaults(app.config)
 	entries = [(section, package, label, requirement)
 	           for row_menu, section, package, label, requirement in utils.extras_rows()
 	           if row_menu == menu]
@@ -1091,7 +1113,7 @@ def _extras_items(app, menu, refresh):
 	items = []
 	for section, section_entries in sections.items():
 		items += [urwid.Divider(), urwid.Text(("title", f"  {section}"))]
-		items += [_package_row(app, menu, package, label, requirement, refresh)
+		items += [_package_row(app, menu, package, label, requirement, refresh, bundled, defaults)
 		          for package, label, requirement in section_entries]
 	items += [
 		urwid.Divider(),
