@@ -36,10 +36,10 @@ CORNERS = (dict(tlcorner="╭", trcorner="╮", blcorner="╰", brcorner="╯")
            if FANCY else {})
 
 RAIL_WIDTH = 26
-MAIN_FOOTER = "  Tab/↑↓ navigate  Enter select  Esc back  q quit"
+MAIN_FOOTER = "  Tab/↑↓ navigate  Enter select  Esc back"
 SCREEN_FOOTER = "  Tab/↑↓ navigate  Enter select  Esc back"
-SPLASH_FOOTER = "  Tab/↑↓ navigate  Enter select  q quit"
-INTRO_FOOTER = "  Tab/↑↓ navigate  Space toggle  Enter select  q quit"
+SPLASH_FOOTER = "  Tab/↑↓ navigate  Enter select"
+INTRO_FOOTER = "  Tab/↑↓ navigate  Space toggle  Enter select"
 QUICK_FOOTER = "  Tab/↑↓ navigate  Enter select"
 QUICK_INSTALL_DESKTOP = "gnome"  # directory name in desktops/
 QUICK_INSTALL_KEYMAP = "us"
@@ -94,6 +94,7 @@ class App:
 		self._active_step = None
 		self.online = False
 		self._back = None
+		self.shutdown_requested = False
 		self.refresh_online()
 
 		self.frame = urwid.Frame(
@@ -146,8 +147,6 @@ class App:
 	def _input(self, key):
 		if key == "esc" and not self._in_main and not self._in_splash:
 			(self._back or self.show_main)()
-		elif key in ("q", "Q") and (self._in_main or self._in_splash):
-			raise urwid.ExitMainLoop()
 
 	def _make_header(self):
 		left = urwid.Text(f"  {utils.PROFILE['PROFILE_NAME']} Installer")
@@ -206,11 +205,19 @@ class App:
 		urwid.connect_signal(shell, "activate", lambda _: screens.drop_to_shell(self))
 		items.append(shell)
 
-		abort = Selectable(("bold", "   Abort"))
-		urwid.connect_signal(abort, "activate", lambda _: self._exit())
-		items.append(abort)
+		items.append(self._power_item("   "))
 
 		return urwid.ListBox(urwid.SimpleFocusListWalker(items))
+
+	def _power_item(self, indent):
+		"""Abort in test mode, otherwise Shutdown."""
+		if self.config.fake_mode:
+			item = Selectable(("bold", f"{indent}Abort"))
+			urwid.connect_signal(item, "activate", lambda _: self._exit())
+		else:
+			item = Selectable(("bold", f"{indent}Shutdown"))
+			urwid.connect_signal(item, "activate", lambda _: self._shutdown())
+		return item
 
 	def _install_item(self):
 		"""Install button, or a status line saying what is still missing."""
@@ -278,8 +285,7 @@ class App:
 		urwid.connect_signal(start, "activate", lambda _: self.start_setup())
 		detect = Selectable(("bold", "  Hardware Detect"))
 		urwid.connect_signal(detect, "activate", lambda _: self.show_intro(autodetect=True))
-		abort = Selectable(("bold", "  Abort"))
-		urwid.connect_signal(abort, "activate", lambda _: self._exit())
+		power = self._power_item("  ")
 
 		pile = urwid.Pile([
 			urwid.Padding(urwid.Text(("title", LOGO)), align="center", width="pack"),
@@ -287,7 +293,7 @@ class App:
 			urwid.Padding(quick, align="center", width=24),
 			urwid.Padding(start, align="center", width=24),
 			urwid.Padding(detect, align="center", width=24),
-			urwid.Padding(abort, align="center", width=24),
+			urwid.Padding(power, align="center", width=24),
 		])
 		pile.focus_position = 3  # Start Setup
 
@@ -470,6 +476,10 @@ class App:
 		self._menu_focus = index
 		self._active_step = index
 		callback()
+
+	def _shutdown(self):
+		self.shutdown_requested = True
+		raise urwid.ExitMainLoop()
 
 	def _exit(self):
 		raise urwid.ExitMainLoop()
