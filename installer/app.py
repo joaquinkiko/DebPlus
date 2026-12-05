@@ -93,6 +93,7 @@ class App:
 		self._menu_focus = 0
 		self._active_step = None
 		self.online = False
+		self._back = None
 		self.refresh_online()
 
 		self.frame = urwid.Frame(
@@ -144,7 +145,7 @@ class App:
 
 	def _input(self, key):
 		if key == "esc" and not self._in_main and not self._in_splash:
-			self.show_main()
+			(self._back or self.show_main)()
 		elif key in ("q", "Q") and (self._in_main or self._in_splash):
 			raise urwid.ExitMainLoop()
 
@@ -458,9 +459,10 @@ class App:
 		except (IndexError, ValueError):
 			pass
 
-	def show_screen(self, widget, footer_text=None):
-		"""Open a step's screen in the right pane, rail stays visible."""
+	def show_screen(self, widget, footer_text=None, back=None):
+		"""Open a step's screen in the right pane. back is called on Esc, default is the main menu."""
 		self._in_main = False
+		self._back = back
 		self._set_frame(self._steps(), widget, footer_text or SCREEN_FOOTER,
 		                active=self._active_step, focus_right=True)
 

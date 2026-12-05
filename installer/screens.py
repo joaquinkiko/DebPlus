@@ -77,8 +77,8 @@ def _screen(title, items):
 	return urwid.ListBox(urwid.SimpleFocusListWalker(widgets))
 
 
-def _open(app, title, items, footer_text=None):
-	app.show_screen(_screen(title, items), footer_text)
+def _open(app, title, items, footer_text=None, back=None):
+	app.show_screen(_screen(title, items), footer_text, back)
 
 
 def _action(markup, callback):
@@ -243,7 +243,7 @@ def _wifi_scan(app):
 		_action(("unset", "  Rescan"), lambda _: _wifi_scan(app)),
 		_action(("unset", "  Back"), lambda _: network(app)),
 	]
-	_open(app, "Wi-Fi", items)
+	_open(app, "Wi-Fi", items, back=lambda: network(app))
 
 
 def _wifi_password(app, ssid, security):
@@ -268,7 +268,7 @@ def _wifi_password(app, ssid, security):
 		urwid.Divider(),
 		_action(("unset", "  Back"), lambda _: _wifi_scan(app)),
 	]
-	_open(app, "Wi-Fi", items)
+	_open(app, "Wi-Fi", items, back=lambda: _wifi_scan(app))
 
 
 def _wifi_connect(app, ssid, password, security):
@@ -284,7 +284,7 @@ def _wifi_status(app, passed, message):
 		_action(("bold", "  Test connection (deb.debian.org)"), lambda _: _wifi_test(app)),
 		_action(("unset", "  Back to network"), lambda _: network(app)),
 	]
-	_open(app, "Wi-Fi", items)
+	_open(app, "Wi-Fi", items, back=lambda: network(app))
 
 
 def _wifi_test(app):
@@ -1086,7 +1086,7 @@ def replace_rows(listbox, widgets):
 	listbox.focus_position = min(focus, len(widgets) - 1)
 
 
-def _live_screen(app, title, build, footer_text=None):
+def _live_screen(app, title, build, footer_text=None, back=None):
 	"""Screen whose rows come from build(refresh). refresh() rebuilds them in place."""
 	listbox = urwid.ListBox(urwid.SimpleFocusListWalker([]))
 
@@ -1095,12 +1095,11 @@ def _live_screen(app, title, build, footer_text=None):
 		replace_rows(listbox, header + build(refresh))
 
 	refresh()
-	app.show_screen(listbox, footer_text)
+	app.show_screen(listbox, footer_text, back)
 
 
-def _extras_items(app, menu, refresh):
-	bundled = _bundled_packages(app.config)
-	defaults = _desktop_defaults(app.config)
+def _extras_sections(menu):
+	"""Section name -> [(package, label, requirement)] for one menu, in list order."""
 	entries = [(section, package, label, requirement)
 	           for row_menu, section, package, label, requirement in utils.extras_rows()
 	           if row_menu == menu]
@@ -1110,31 +1109,48 @@ def _extras_items(app, menu, refresh):
 	sections = {}
 	for section, package, label, requirement in entries:
 		sections.setdefault(section, []).append((package, label, requirement))
+	return sections
+
+
+def _extras_categories(app, menu, title):
+	app.refresh_online()
+	chosen = getattr(app.config, f"{menu}_packages")
 	items = []
-	for section, section_entries in sections.items():
-		items += [urwid.Divider(), urwid.Text(("title", f"  {section}"))]
-		items += [_package_row(app, menu, package, label, requirement, refresh, bundled, defaults)
-		          for package, label, requirement in section_entries]
+	for section, entries in _extras_sections(menu).items():
+		count = sum(1 for package, _label, _requirement in entries if package in chosen)
+		status = f"{count} selected" if count else ""
+		items.append(_action(f"  {section:<24}{status}",
+		                     lambda _, s=section: _extras_section(app, menu, title, s)))
 	items += [
 		urwid.Divider(),
 		urwid.Text(("label", "  Optional. Installed after the desktop." if app.online
 		            else "  Offline: only packages bundled on this ISO can be installed.")),
+		urwid.Divider(),
+		_back_button(app),
 	]
-	return _with_back(app, items)
+	_open(app, title, items, "  ↑↓ navigate  Enter select  Esc back")
 
 
-def _extras_screen(app, menu, title):
+def _extras_section(app, menu, title, section):
 	app.refresh_online()
-	_live_screen(app, title, lambda refresh: _extras_items(app, menu, refresh),
-	             "  ↑↓ navigate  Space toggle  Esc back")
+	parent = lambda: _extras_categories(app, menu, title)
+
+	def build(refresh):
+		bundled = _bundled_packages(app.config)
+		defaults = _desktop_defaults(app.config)
+		rows = [_package_row(app, menu, package, label, requirement, refresh, bundled, defaults)
+		        for package, label, requirement in _extras_sections(menu)[section]]
+		return rows + [urwid.Divider(), _action(("unset", "  Back"), lambda _: parent())]
+
+	_live_screen(app, section, build, "  ↑↓ navigate  Space toggle  Esc back", parent)
 
 
 def hardware(app):
-	_extras_screen(app, "hardware", "Hardware")
+	_extras_categories(app, "hardware", "Hardware")
 
 
 def software(app):
-	_extras_screen(app, "software", "Software")
+	_extras_categories(app, "software", "Software")
 
 
 def detect_rows(detections):
