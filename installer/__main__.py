@@ -1,5 +1,6 @@
 import os
 import sys
+import signal
 
 from . import installer, utils
 from .app import App
@@ -7,6 +8,7 @@ from .config import Config
 
 
 def main():
+	signal.signal(signal.SIGINT, signal.SIG_IGN)
 	if os.geteuid() != 0:
 		sys.exit("Must be run as root")
 	problems = utils.autodetect_problems() + utils.desktop_problems()

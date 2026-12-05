@@ -7,6 +7,7 @@ import gzip
 import json
 import math
 import os
+import signal
 import re
 import shutil
 import subprocess
@@ -852,3 +853,9 @@ def wifi_test():
 	if code.startswith(("2", "3")):
 		return True, f"Connected, {MIRROR} reachable (HTTP {code})"
 	return False, f"Connected, but {MIRROR} is unreachable (HTTP {code or 'none'})"
+
+
+
+def run_interactive(argv):
+	"""Run a shell or tool with Ctrl+C working. The installer process keeps ignoring it."""
+	return subprocess.run(argv, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))

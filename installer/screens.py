@@ -1442,10 +1442,10 @@ def drop_to_shell(app):
 	if os.path.isdir(f"{utils.MNT}/etc"):
 		print(f"\n  Target mounted at {utils.MNT}, chrooting in.")
 		print("  Type 'exit' to return to the installer.\n")
-		subprocess.run(["chroot", utils.MNT, "/bin/bash"])
+		utils.run_interactive(["chroot", utils.MNT, "/bin/bash"])
 	else:
 		print("\n  No active install, dropping to live shell.")
 		print("  Type 'exit' to return to the installer.\n")
-		subprocess.run(["/bin/bash"])
+		utils.run_interactive(["/bin/bash"])
 	app.loop.start()
 	app.show_main()

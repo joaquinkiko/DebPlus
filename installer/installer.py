@@ -1537,9 +1537,9 @@ def _open_shell():
 	sys.stdout.write("\x1b[2J\x1b[H")
 	sys.stdout.flush()
 	if os.path.isdir(f"{MNT}/etc"):
-		subprocess.run(["chroot", MNT, "/bin/bash"])
+		utils.run_interactive(["chroot", MNT, "/bin/bash"])
 	else:
-		subprocess.run(["/bin/bash"])
+		utils.run_interactive(["/bin/bash"])
 	ui.redraw()
 
 
@@ -1684,7 +1684,7 @@ def run_install(config: Config):
 		(GREEN_BOLD, f"{PROFILE['PROFILE_NAME']} installation complete!"),
 		"",
 		"Remove the installation media if the firmware boots it first.",
-		"Press Enter to reboot now, or Ctrl+C to stay in the live system.",
+		"Press Enter to reboot now.",
 		f"Rebooting automatically in {REBOOT_DELAY_SECONDS} seconds.",
 	])
 	_flush_input()
