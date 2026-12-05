@@ -12,6 +12,7 @@ from . import hwdetect, screens, utils
 from .config import Config
 from .widgets import Selectable
 
+KEPT_ON_RESET = ("fake_mode", "boot_mode", "secure_boot")
 PALETTE = [
 	("header",  "black",            "brown",     None, "#14141c,bold", "#d4a017"),
 	("footer",  "dark gray",        "",          None, "#6a6a75",      ""),
@@ -145,7 +146,9 @@ class App:
 		        for key in keys]
 
 	def _input(self, key):
-		if key == "esc" and not self._in_main and not self._in_splash:
+		if key == "esc" and self._in_main:
+			self.show_splash()
+		elif key == "esc" and not self._in_splash:
 			(self._back or self.show_main)()
 
 	def _make_header(self):
@@ -205,7 +208,9 @@ class App:
 		urwid.connect_signal(shell, "activate", lambda _: screens.drop_to_shell(self))
 		items.append(shell)
 
-		items.append(self._power_item("   "))
+		back = Selectable(("bold", "   Back"))
+		urwid.connect_signal(back, "activate", lambda _: self.show_splash())
+		items.append(back)
 
 		return urwid.ListBox(urwid.SimpleFocusListWalker(items))
 
@@ -282,7 +287,7 @@ class App:
 		quick = Selectable(("bold", "  Quick Install"))
 		urwid.connect_signal(quick, "activate", lambda _: screens.quick_install(self))
 		start = Selectable(("bold", "  Start Setup"))
-		urwid.connect_signal(start, "activate", lambda _: self.start_setup())
+		urwid.connect_signal(start, "activate", lambda _: self.start_fresh_setup())
 		detect = Selectable(("bold", "  Hardware Detect"))
 		urwid.connect_signal(detect, "activate", lambda _: self.show_intro(autodetect=True))
 		power = self._power_item("  ")
@@ -299,6 +304,17 @@ class App:
 
 		self.frame.body = urwid.Filler(pile, valign="middle")
 		self.frame.footer = self._make_footer(SPLASH_FOOTER)
+
+	def _reset_config(self):
+		"""Restore user choices to defaults. Startup detections are kept."""
+		for name, value in vars(Config()).items():
+			if name not in KEPT_ON_RESET:
+				setattr(self.config, name, value)
+		self.refresh_online()
+
+	def start_fresh_setup(self):
+		self._reset_config()
+		self.start_setup()
 
 	def start_setup(self):
 		"""Open the intro only when pre-flight has something to say, otherwise go straight to the installer."""
@@ -317,6 +333,7 @@ class App:
 
 	def quick_install(self, username, password):
 		"""Preconfigure everything that can be guessed, then continue as Start Setup would."""
+		self._reset_config()
 		config = self.config
 		config.username = username
 		config.user_pass = password
