@@ -128,7 +128,8 @@ class App:
 		return self.online
 
 	def refresh_preflight(self):
-		"""Re-run the pre-flight checks. The single place they are run from the UI."""
+		"""Re-check connectivity, then run the pre-flight checks. The single place they are run from the UI."""
+		self.refresh_online()
 		self.preflight = utils.preflight(self.config, self.online)
 
 	def preflight_issues(self):
