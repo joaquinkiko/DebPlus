@@ -1419,6 +1419,9 @@ def write_grub_defaults(config: Config):
 		f'GRUB_CMDLINE_LINUX_DEFAULT="quiet loglevel=3 systemd.show_status=false{splash}{resume}{nvidia_drm}"',
 		'GRUB_CMDLINE_LINUX=""',
 	]
+	background = "/boot/grub/debplus-bg.png"
+	if os.path.isfile(f"{MNT}{background}"):
+		lines.append(f"GRUB_BACKGROUND={background}")
 	if config.dual_boot:
 		lines.append("GRUB_DISABLE_OS_PROBER=false")
 	_write_target("/etc/default/grub", "\n".join(lines) + "\n")
