@@ -1131,11 +1131,13 @@ def _run_desktop_scripts(layers, name, env):
 	return True
 
 
-def _copy_tree(source, target, owner=None):
+
+def _copy_tree(source, target, owner=None, executable_subdir=None):
 	"""Copy the files under source into target, making directories as needed.
 
 	Directories that already exist keep their mode and files that exist are replaced.
-	owner is a (uid, gid) applied to everything written, or None to leave it root-owned."""
+	owner is a (uid, gid) applied to everything written, or None to leave it root-owned.
+	executable_subdir is a path relative to source whose files are made executable, or None."""
 	for directory, subdirs, files in os.walk(source):
 		relative = os.path.relpath(directory, source)
 		destination = target if relative == "." else os.path.join(target, relative)
@@ -1160,6 +1162,9 @@ def _copy_tree(source, target, owner=None):
 				shutil.copy2(source_path, destination_path)
 				if owner:
 					os.chown(destination_path, *owner)
+				if executable_subdir and (relative == executable_subdir
+				                          or relative.startswith(executable_subdir + os.sep)):
+					os.chmod(destination_path, os.stat(destination_path).st_mode | 0o111)
 
 
 def _user_ids(username):
@@ -1178,11 +1183,12 @@ def copy_desktop_files(config: Config, layers):
 	home = f"{MNT}/home/{config.username}"
 	owner = _user_ids(config.username)
 	for label, path in [*layers[1:], layers[0]]:
-		for source, target, ids in ((os.path.join(path, "root"), MNT, None),
-									(os.path.join(path, "user"), home, owner)):
+		for source, target, ids, executable_subdir in (
+				(os.path.join(path, "root"), MNT, None, None),
+				(os.path.join(path, "user"), home, owner, os.path.join(".local", "bin"))):
 			if os.path.isdir(source):
 				msg(f"Copying {label} files")
-				_copy_tree(source, target, ids)
+				_copy_tree(source, target, ids, executable_subdir)
 
 
 def _install_desktop_packages(config: Config, packages, refresh):
