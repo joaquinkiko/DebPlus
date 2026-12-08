@@ -37,13 +37,13 @@ class Config:
 	luks_pass: str = field(default="", repr=False)
 	timeshift: bool = False  # snapshots with Timeshift, rsync mode
 	timeshift_auto: bool = False  # scheduled daily snapshots
-	timeshift_btrfs: bool = False  # btrfs snapshot mode, btrfs only
+	timeshift_btrfs: bool = True  # btrfs snapshot mode, btrfs only
 	auto_updates: bool = True  # daily security upgrades via unattended-upgrades
 	mirror: str = MIRROR  # apt base URL, default from profile.env
-	ufw: bool = False  # enable UFW with the rules from firewall.list
+	ufw: bool = True  # enable UFW with the rules from firewall.list
 	ufw_incoming: str = "deny"
 	ufw_outgoing: str = "allow"
-	apparmor: bool = False  # AppArmor MAC: apparmor, apparmor-utils, apparmor-profiles
+	apparmor: bool = True  # AppArmor MAC: apparmor, apparmor-utils, apparmor-profiles
 	firewall_rules: list = field(default_factory=firewall_default_ids)  # ids from firewall.list
 	git_name: str = ""
 	git_email: str = ""
@@ -166,7 +166,7 @@ class Config:
 			(self.backports_kernel, "backports kernel"),
 			(self.backports_mesa, "backports mesa"),
 			(self.swappiness != 60, f"swappiness {self.swappiness}"),
-			(not self.zram, "no zram"),
+			(self.zram, "zram"),
 			(self.mirror != MIRROR, "custom mirror"),
 			(self.ufw, "ufw"),
 			(self.apparmor, "apparmor"),
@@ -176,7 +176,8 @@ class Config:
 	def snapshot_label(self) -> str:
 		if not self.timeshift:
 			return "none"
-		label = "timeshift btrfs" if self.timeshift_btrfs else "timeshift rsync"
+		btrfs = self.timeshift_btrfs and self.filesystem == "btrfs"
+		label = "timeshift btrfs" if btrfs else "timeshift rsync"
 		return label + ", auto" if self.timeshift_auto else label
 
 	def desktop_label(self) -> str:

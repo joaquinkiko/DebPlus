@@ -927,7 +927,7 @@ def configure_timeshift(config: Config):
 		"backup_device_uuid": _blkid(_device(config, "root"), "UUID"),
 		"parent_device_uuid": _blkid(config.layout["root"]["device"], "UUID") if config.luks else "",
 		"do_first_run": False,
-		"btrfs_mode": config.timeshift_btrfs,
+		"btrfs_mode": config.timeshift_btrfs and config.filesystem == "btrfs",
 		"include_btrfs_home_for_backup": False,
 		"include_btrfs_home_for_restore": False,
 		"stop_cron_emails": True,
@@ -1514,6 +1514,16 @@ def configure_firewall(config: Config, failures: Failures):
 	ok("Firewall configured")
 
 
+def configure_apparmor(config: Config):
+	if not config.apparmor:
+		return
+	msg("Setting AppArmor profiles to complain mode")
+	if _chroot_ok(["sh", "-c", "aa-complain /etc/apparmor.d/*"]):
+		ok("AppArmor complain mode set")
+	else:
+		_log("WARNING: AppArmor complain mode not set. Run aa-complain from Shell.")
+
+
 def configure_git(config: Config, failures: Failures):
 	msg("Configuring git")
 	settings = [
@@ -1672,6 +1682,7 @@ def run_install(config: Config):
 		("Desktop", desktop_stage),
 		("Extras", extras_stage),
 		("Firewall", lambda: configure_firewall(config, failures)),
+		("AppArmor", lambda: configure_apparmor(config)),
 		("Git", lambda: configure_git(config, failures)),
 		("Secure Boot", lambda: configure_secure_boot(config, failures)),
 		("Boot splash", lambda: configure_plymouth(config, failures)),
