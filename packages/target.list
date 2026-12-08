@@ -21,3 +21,7 @@ e2fsprogs
 dosfstools
 ufw
 man
+openssh-client
+openssl
+zip
+unzip

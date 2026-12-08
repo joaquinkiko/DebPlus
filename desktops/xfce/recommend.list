@@ -1,4 +1,5 @@
 Browser | firefox-esr
 Media | parole
-File Manager | thunar thunar-volman
+File Manager | thunar thunar-volman thunar-archive-plugin
 Terminal | xfce4-terminal
+Text Editing | mousepad

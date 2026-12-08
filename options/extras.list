@@ -18,42 +18,37 @@ hardware|CPU|intel-microcode|Intel CPU microcode|non-free-firmware|bake
 hardware|CPU|amd64-microcode|AMD CPU microcode|non-free-firmware|bake
 hardware|CPU|thermald|Intel thermal daemon|-
 
-hardware|Audio|firmware-sof-signed|Intel audio firmware (SOF)|non-free-firmware|bake
-
-hardware|Bluetooth|bluez|Bluetooth|-|bake
-
-hardware|Biometrics|fprintd libpam-fprintd|Fingerprint reader (fprintd)|-
-
-hardware|Thunderbolt|bolt|Thunderbolt device authorization (bolt)|-
-
-hardware|Printing|cups cups-filters cups-browsed avahi-daemon|Printing service (CUPS)|-|bake
-hardware|Printing|printer-driver-gutenprint hplip printer-driver-escpr printer-driver-brlaser printer-driver-splix|Printer drivers|cups|bake
-
-hardware|Scanning|sane-utils|Scanner support|-|bake
-
-hardware|Sensors|lm-sensors|Hardware sensors|-|bake
-
-hardware|Power|power-profiles-daemon|Power profiles|-
-
-hardware|Security|pcscd libccid|Smart card support (pcscd)|-
-
-hardware|Virtual machine|qemu-guest-agent spice-vdagent|VM guest tools|-
-
 hardware|Wi-Fi|firmware-iwlwifi|Intel Wi-Fi firmware|non-free-firmware|bake
 hardware|Wi-Fi|firmware-realtek|Realtek Wi-Fi firmware|non-free-firmware|bake
 hardware|Wi-Fi|firmware-atheros|Atheros Wi-Fi firmware|non-free-firmware|bake
 hardware|Wi-Fi|firmware-brcm80211|Broadcom Wi-Fi firmware|non-free-firmware|bake
 hardware|Wi-Fi|firmware-mediatek|MediaTek Wi-Fi firmware|non-free-firmware|bake
 
-hardware|Firmware|firmware-misc-nonfree|Misc hardware firmware|non-free-firmware|bake
-hardware|Firmware|fwupd|Firmware updates (LVFS)|-|bake
+hardware|Bluetooth|bluez|Bluetooth|-|bake
+
+hardware|Audio|firmware-sof-signed|Intel audio firmware (SOF)|non-free-firmware|bake
+
+hardware|Printing and Scanning|cups cups-filters cups-browsed avahi-daemon|Printing service (CUPS)|-|bake
+hardware|Printing and Scanning|printer-driver-gutenprint hplip printer-driver-escpr printer-driver-brlaser printer-driver-splix|Printer drivers|cups|bake
+hardware|Printing and Scanning|sane-utils|Scanner support|-|bake
+
+hardware|Misc|qemu-guest-agent spice-vdagent|VM guest tools|-
+hardware|Misc|fprintd libpam-fprintd|Fingerprint reader (fprintd)|-
+hardware|Misc|pcscd libccid|Smart Card|-|bake
+hardware|Misc|lm-sensors|Hardware sensors|-|bake
+hardware|Misc|power-profiles-daemon|Power profiles|-
+hardware|Misc|bolt|Thunderbolt device authorization (bolt)|-
+hardware|Misc|firmware-misc-nonfree|Misc hardware firmware|non-free-firmware|bake
+hardware|Misc|fwupd|Firmware updates (LVFS)|-|bake
 
 # Software
 software|Browser|firefox-esr|Firefox ESR|-
+software|Browser|chromium|Chromium|-
 
 software|Terminal|kitty|Kitty|-
+software|Terminal|alacritty|Alacritty|-
 
-software|File Manager|thunar|Thunar|-
+software|File Manager|thunar|Thunar thunar-volman thunar-archive-plugin|-
 software|File Manager|nemo|Nemo|-
 software|File Manager|dolphin|Dolphin|-
 
@@ -70,6 +65,8 @@ software|Codecs|ffmpeg libavcodec-extra vainfo mesa-vdpau-drivers|Video and audi
 software|Codecs|libdvd-pkg|DVD playback|contrib
 
 software|Office|libreoffice|LibreOffice suite|-
+software|Office|evince|Evince (PDF viewer)|-
+software|Office|okular|Okular (PDF and document viewer)|-
 
 software|Communication|thunderbird|Thunderbird|-
 
@@ -81,8 +78,10 @@ software|Development|python3 python3-pip python3-venv python3-dev|Python3 Essent
 software|Development|gh|Github CLI|-
 
 software|Containers|podman|Podman (rootless containers)|-
+software|Containers|docker.io|Docker|-
 
 software|Virtualization|qemu-system libvirt-daemon-system|KVM and libvirt|-
+software|Virtualization|aqemu|AQEMU (QEMU front end)|-
 
 software|Gaming|gamemode|GameMode|-
 software|Gaming|mangohud|MangoHUD|-
@@ -92,18 +91,22 @@ software|Gaming|retroarch|RetroArch|-
 software|Fonts|fonts-font-awesome|Font Awesome|-
 software|Fonts|fonts-noto-cjk|Chinese, Japanese, Korean fonts|-
 
-software|Text Editing|vim|Vim|-
-software|Text Editing|neovim|NeoVim|-
+software|Text Editing|mousepad|Mousepad|-
+software|Text Editing|gedit|gedit|-
+software|Text Editing|geany|Geany|-
+software|Text Editing|kate|Kate|-
+software|Text Editing|micro|Micro|-
 
 software|Downloading|qbittorrent|QBitTorrent|-
 
-software|Utilities|openssh-client|OpenSSH client|-|bake
-software|Utilities|openssh-server|OpenSSH server|-|bake
-software|Utilities|htop|Htop|-
-software|Utilities|btop|Btop|-
-software|Utilities|tmux|Terminal Multiplexer|-
+software|Utilities|openssh-server|OpenSSH server|-
+software|Utilities|fail2ban python3-systemd|Fail2Ban|-
 software|Utilities|wine|Wine (Windows Execution)|-
 software|Utilities|wine32:i386|Wine 32-bit libraries|i386
-software|Utilities|zip unzip|Archive Tools|-
-software|Utilities|p7zip-full|7-Zip|-
-software|Utilities|rsync|Rsync|-
+software|Utilities|gparted|GParted (partition editor)|-
+
+software|Terminal Tools|vim|Vim|-
+software|Terminal Tools|neovim|NeoVim|-
+software|Terminal|tmux|Terminal Multiplexer|-
+software|Terminal|htop|Htop|-
+software|Terminal|btop|Btop|-

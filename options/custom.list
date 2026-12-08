@@ -1,15 +1,20 @@
 # id|menu|section|label|script|requires. Script lives in options/custom/ and runs inside the target chroot.
 waterfox|software|Browser|Waterfox|waterfox.sh|-
 brave|software|Browser|Brave|brave.sh|-
+
 flatpak|software|Packages|Flatpak|flatpak.sh|-
+
 steam|software|Gaming|Steam|steam.sh|contrib,i386
 heroic|software|Gaming|Heroic|heroic.sh|flatpak
 lutris|software|Gaming|Lutris|lutris.sh|-
 minecraft|software|Gaming|Minecraft|minecraft.sh|flatpak
-sublime|software|Text Editing|Sublime|sublime.sh|-
+eac-helper|software|Gaming|Fortnite Easy Anti-Cheat Helper|eac-helper.sh|flatpak
+
 discord|software|Communication|Discord|discord.sh|flatpak
 signal|software|Communication|Signal|signal.sh|-
-localsend|software|Utilities|LocalSend|localsend.sh|flatpak
+
 vscode|software|Development|VS Code (Microsoft)|vscode.sh|-
 vscodium|software|Development|VS Codium (Libre Open-Source)|vscodium.sh|-
+sublime|software|Development|Sublime|sublime.sh|-
+zed|software|Development|Zed|zed.sh|-
 mono|software|Development|Mono (C#)|mono.sh|-

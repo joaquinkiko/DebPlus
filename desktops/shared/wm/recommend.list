@@ -1,4 +1,5 @@
 Browser | firefox-esr
-File Manager | thunar thunar-volman
+File Manager | thunar thunar-volman thunar-archive-plugin
 Terminal | alacritty
 Media | mpv
+Text Editing | mousepad
