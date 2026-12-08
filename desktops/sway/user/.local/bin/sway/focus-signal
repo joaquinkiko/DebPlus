@@ -1,0 +1,4 @@
+#!/bin/sh
+swaymsg -r -t subscribe '["window", "workspace", "output"]' | while read -r _; do
+	pkill -RTMIN+8 waybar
+done

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+# No adapter, no applet
+ls /sys/class/bluetooth/hci* >/dev/null 2>&1 || exit 0
+command -v blueman-applet >/dev/null 2>&1 || exit 0
+
+timeout 15 sh -c 'until systemctl is-active -q bluetooth.service; do sleep 1; done' || exit 0
+
+exec blueman-applet

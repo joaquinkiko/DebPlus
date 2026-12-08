@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+
+if pgrep -x swaylock >/dev/null; then
+	exit 0
+fi
+
+images=()
+swaylock_args=()
+
+for output in $(swaymsg -t get_outputs -r | grep -o '"name": *"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/'); do
+  image=$(mktemp --suffix=.png)
+  images+=($image)
+  swaylock_args+=(-i $output:$image)
+  grim -o $output $image
+done
+
+printf '%s\n' "${images[@]}" | xargs -P 0 -I{} convert -blur 0x12 {} {}
+
+
+swaylock ${swaylock_args[@]} -s center
+rm ${images[@]}

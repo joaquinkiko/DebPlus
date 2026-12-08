@@ -1,0 +1,11 @@
+window {
+	background-image: url("/boot/grub/debplus-bg.png");
+	background-size: cover;
+	background-position: center;
+}
+
+.main-box {
+	background-color: rgba(20, 20, 28, 0.75);
+	border-radius: 12px;
+	padding: 24px;
+}

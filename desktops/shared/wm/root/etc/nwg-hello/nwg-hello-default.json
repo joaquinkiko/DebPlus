@@ -1,0 +1,25 @@
+{
+    "session_dirs": [
+        "/usr/share/wayland-sessions",
+        "/usr/share/xsessions"
+    ],
+    "delay_secs": 1,
+    "cmd-sleep": "systemctl suspend",
+    "cmd-reboot": "systemctl reboot",
+    "cmd-poweroff": "systemctl poweroff",
+	"background": "/boot/grub/debplus-bg.png",
+	"cursor-theme": "Adwaita",
+	"icon-theme": "Adwaita",
+	"gtk-theme": "Adwaita",
+	"prefer-dark-theme": true,
+    "time-format": "%H:%M:%S",
+    "date-format": "%A, %d. %B",
+	"show-clock": true,
+	"list-users": true,
+    "avatar-show": true,
+    "avatar-size": 100,
+    "avatar-border-width": 1,
+    "avatar-border-color": "#eee",
+    "avatar-corner-radius": 15,
+    "avatar-circle": true,
+}

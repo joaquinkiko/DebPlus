@@ -1,0 +1,207 @@
+# Variables
+set $mod Mod4
+set $term x-terminal-emulator
+set $menu fuzzel
+set $file_manager gio open "$HOME"
+set $browser sensible-browser
+set $screenshot grim "$HOME/Pictures/screenshots/$(date +%Y-%m-%d-%H%M%S).png"
+set $screenclip grim -g "$(slurp)" - | wl-copy
+set $lock $HOME/.local/bin/wm/lock
+set $sleep swaymsg "output * power off"
+set $logout $HOME/.local/bin/fuzzel/power
+set $time_lock 300
+set $time_sleep 600
+set $time_wallpaper_cycle 300
+set $wallpaper $HOME/.local/bin/sway/wallpaper
+set $nightlight $HOME/.local/bin/wm/nightlight toggle
+set $scratchpad_menu $HOME/.local/bin/sway/scratchpads
+set $task_manager $HOME/.local/bin/wm/task-manager
+
+# Colors
+# Class                   Border      BG          Text        Indicator   Child border
+client.focused            #c5c8c6bf   #1d1f21bb   #ffffff     #fffffff2   #c5c8c6bf
+client.unfocused          #1d1f2166   #1d1f2188   #ffffff     #000000ee   #1d1f2166
+client.focused_inactive   #c5c8c644   #1d1f2199   #ffffff     #ffffff88   #c5c8c644
+client.background         #1d1f21f2
+
+# Workspaces
+set $ws1 1
+set $ws2 2
+set $ws3 3
+set $ws4 4
+set $ws5 5
+set $ws6 6
+set $ws7 7
+set $ws8 8
+set $ws9 9
+set $ws0 10
+set $wsf1 11
+set $wsf2 12
+set $wsf3 13
+set $wsf4 14
+set $wsf5 15
+set $wsf6 16
+set $wsf7 17
+set $wsf8 18
+set $wsf9 19
+set $wsf10 20
+set $wsf11 21
+set $wsf12 22
+
+
+# Style
+font pango:sans 12
+
+default_border pixel 2
+default_floating_border normal
+hide_edge_borders smart
+
+smart_gaps on
+gaps inner 10
+
+# Input
+input type:touchpad {
+    tap enabled
+    natural_scroll enabled
+    dwt enabled
+}
+
+focus_follows_mouse no
+
+# Session services
+exec dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=sway
+exec lxpolkit
+exec nm-applet --indicator
+exec $HOME/.local/bin/wm/bluetooth-applet
+exec mako
+exec swayidle -w \
+    timeout $time_lock '$lock' \
+    timeout $time_sleep '$sleep' \
+    after-resume 'swaymsg "output * power on"' \
+    before-sleep '$lock'
+exec autotiling
+exec udiskie --smart-tray --no-automount
+exec $HOME/.local/bin/sway/focus-signal
+
+exec sh -c 'while swaymsg -t get_version >/dev/null 2>&1; do $wallpaper; sleep $time_wallpaper_cycle; done'
+
+# Apps
+bindsym $mod+Return exec $term
+bindsym $mod+d exec $menu
+bindsym $mod+e exec $file_manager
+bindsym $mod+b exec $browser
+bindsym $mod+l exec $lock
+bindsym $mod+Escape exec $logout
+bindsym Print exec $screenshot
+bindsym $mod+s exec $screenshot
+bindsym Shift+Print exec $screenclip
+bindsym $mod+Shift+s exec $screenclip
+bindsym $mod+n exec $nightlight
+bindsym Ctrl+alt+Delete exec $task_manager
+
+# Session
+bindsym $mod+q kill
+bindsym $mod+Shift+c reload
+floating_modifier $mod normal
+
+# Focus and move
+bindsym $mod+Left focus left
+bindsym $mod+Down focus down
+bindsym $mod+Up focus up
+bindsym $mod+Right focus right
+bindsym $mod+Shift+Left move left
+bindsym $mod+Shift+Down move down
+bindsym $mod+Shift+Up move up
+bindsym $mod+Shift+Right move right
+
+# Workspaces
+bindsym $mod+1 workspace number $ws1
+bindsym $mod+2 workspace number $ws2
+bindsym $mod+3 workspace number $ws3
+bindsym $mod+4 workspace number $ws4
+bindsym $mod+5 workspace number $ws5
+bindsym $mod+6 workspace number $ws6
+bindsym $mod+7 workspace number $ws7
+bindsym $mod+8 workspace number $ws8
+bindsym $mod+9 workspace number $ws9
+bindsym $mod+0 workspace number $ws10
+bindsym $mod+F1 workspace number $wsf1
+bindsym $mod+F2 workspace number $wsf2
+bindsym $mod+F3 workspace number $wsf3
+bindsym $mod+F4 workspace number $wsf4
+bindsym $mod+F5 workspace number $wsf5
+bindsym $mod+F6 workspace number $wsf6
+bindsym $mod+F7 workspace number $wsf7
+bindsym $mod+F8 workspace number $wsf8
+bindsym $mod+F9 workspace number $wsf9
+bindsym $mod+F10 workspace number $wsf10
+bindsym $mod+F11 workspace number $wsf11
+bindsym $mod+F12 workspace number $wsf12
+bindsym $mod+Shift+1 move container to workspace number $ws1, workspace number $ws1
+bindsym $mod+Shift+2 move container to workspace number $ws2, workspace number $ws2
+bindsym $mod+Shift+3 move container to workspace number $ws3, workspace number $ws3
+bindsym $mod+Shift+4 move container to workspace number $ws4, workspace number $ws4
+bindsym $mod+Shift+5 move container to workspace number $ws5, workspace number $ws5
+bindsym $mod+Shift+6 move container to workspace number $ws6, workspace number $ws6
+bindsym $mod+Shift+7 move container to workspace number $ws7, workspace number $ws7
+bindsym $mod+Shift+8 move container to workspace number $ws8, workspace number $ws8
+bindsym $mod+Shift+9 move container to workspace number $ws9, workspace number $ws9
+bindsym $mod+Shift+0 move container to workspace number $ws10, workspace number $ws10
+bindsym $mod+Shift+F1 move container to workspace number $wsf1, workspace number $wsf1
+bindsym $mod+Shift+F2 move container to workspace number $wsf2, workspace number $wsf2
+bindsym $mod+Shift+F3 move container to workspace number $wsf3, workspace number $wsf3
+bindsym $mod+Shift+F4 move container to workspace number $wsf4, workspace number $wsf4
+bindsym $mod+Shift+F5 move container to workspace number $wsf5, workspace number $wsf5
+bindsym $mod+Shift+F6 move container to workspace number $wsf6, workspace number $wsf6
+bindsym $mod+Shift+F7 move container to workspace number $wsf7, workspace number $wsf7
+bindsym $mod+Shift+F8 move container to workspace number $wsf8, workspace number $wsf8
+bindsym $mod+Shift+F9 move container to workspace number $wsf9, workspace number $wsf9
+bindsym $mod+Shift+F10 move container to workspace number $wsf10, workspace number $wsf10
+bindsym $mod+Shift+F11 move container to workspace number $wsf11, workspace number $wsf11
+bindsym $mod+Shift+F12 move container to workspace number $wsf12, workspace number $wsf12
+bindsym Alt+Tab workspace next
+bindsym Shift+Alt+Tab workspace prev
+
+# Layout
+bindsym $mod+f fullscreen
+bindsym $mod+space floating toggle
+bindsym $mod+Shift+minus move scratchpad
+bindsym $mod+minus scratchpad show
+bindsym $mod+plus exec $scratchpad_menu
+
+mode "resize" {
+    bindsym Left resize shrink width 10px
+    bindsym Down resize grow height 10px
+    bindsym Up resize shrink height 10px
+    bindsym Right resize grow width 10px
+    bindsym Return mode "default"
+    bindsym Escape mode "default"
+}
+bindsym $mod+r mode "resize"
+
+# Volume, brightness, media keys
+bindsym --locked XF86AudioRaiseVolume exec wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+
+bindsym --locked XF86AudioLowerVolume exec wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+bindsym --locked XF86AudioMute exec wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle
+bindsym --locked XF86AudioMicMute exec wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle
+bindsym --locked XF86MonBrightnessUp exec brightnessctl set 5%+
+bindsym --locked XF86MonBrightnessDown exec brightnessctl set 5%-
+bindsym --locked XF86AudioPlay exec playerctl play-pause
+bindsym --locked XF86AudioNext exec playerctl next
+bindsym --locked XF86AudioPrev exec playerctl previous
+
+# Window Rules
+for_window [app_id="org.pulseaudio.pavucontrol"] floating enable
+for_window [app_id="pavucontrol"] floating enable
+for_window [app_id="iwgtk"] floating enable
+for_window [app_id="blueman-manager"] floating enable
+for_window [app_id="lxpolkit"] floating enable
+for_window [title="^(Open|Save|Choose|Select|Upload)( |$)"] floating enable
+for_window [title="^(Open|Save) (File|Files|Folder|As)"] floating enable
+for_window [title="^(Confirm|Are you sure|Warning|Error|Question|Authentication Required)"] floating enable
+
+bar {
+    swaybar_command waybar
+}
+
+include ~/.config/sway/config.d/*

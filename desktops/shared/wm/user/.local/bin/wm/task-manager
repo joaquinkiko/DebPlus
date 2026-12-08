@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+
+commands=(
+    btop
+    htop
+    top
+)
+
+cmd=""
+
+for candidate in "${commands[@]}"; do
+    if command -v "$candidate" >/dev/null 2>&1; then
+        cmd="$candidate"
+        break
+    fi
+done
+
+[[ -n "$cmd" ]] && exec "$cmd"

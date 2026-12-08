@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Power menu for sway. Esc or No cancels.
+set -uo pipefail
+
+confirm() {
+	local answer
+	answer=$(printf 'No\nYes\n' | fuzzel --dmenu --prompt="$1") || return 1
+	[[ $answer == Yes ]]
+}
+
+selected=$(printf 'Suspend\nHibernate\nLock\nLogout\nReboot\nShutdown\n' |
+	fuzzel --dmenu --prompt="Power: ") || exit 0
+
+case $selected in
+	Suspend) systemctl suspend ;;
+	Hibernate) systemctl hibernate ;;
+	Lock) "$HOME/.local/bin/wm/lock" ;;
+	Logout) swaymsg exit ;;
+	Reboot) confirm "Reboot? " && systemctl reboot ;;
+	Shutdown) confirm "Shutdown? " && systemctl poweroff ;;
+esac

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Cycle wallpapers from ~/Pictures/wallpapers, or fall back to a solid color.
+
+wallpaper_dir="$HOME/Pictures/wallpapers"
+state_file="${XDG_STATE_HOME:-$HOME/.local/state}/sway-wallpaper-index"
+fallback_color="#1e1e2e"
+
+mkdir -p "$(dirname "$state_file")"
+
+# Captured before starting the new instance so only the old one is killed
+old_pids=$(pgrep -x swaybg)
+
+wallpapers=$(find "$wallpaper_dir" -maxdepth 1 -type f \
+	\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.webp' \) 2>/dev/null | sort)
+
+if [ -z "$wallpapers" ]; then
+	swaybg -c "$fallback_color" >/dev/null 2>&1 &
+else
+	count=$(printf '%s\n' "$wallpapers" | wc -l)
+	index=$(cat "$state_file" 2>/dev/null || echo 0)
+	index=$(( index % count ))
+	wallpaper=$(printf '%s\n' "$wallpapers" | sed -n "$(( index + 1 ))p")
+	echo $(( (index + 1) % count )) > "$state_file"
+	swaybg -i "$wallpaper" -m fill >/dev/null 2>&1 &
+fi
+
+# Stop the previous instance once the new one is up, so there is no blank frame
+[ -n "$old_pids" ] && kill $old_pids

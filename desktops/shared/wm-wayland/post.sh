@@ -1,0 +1,8 @@
+#!/bin/bash
+set -e
+
+ENVIRONMENT_FILE=/etc/environment
+CURSOR_SETTING=WLR_NO_HARDWARE_CURSORS=1
+
+grep -qxF "$CURSOR_SETTING" "$ENVIRONMENT_FILE" 2>/dev/null ||
+	echo "$CURSOR_SETTING" >> "$ENVIRONMENT_FILE"

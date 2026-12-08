@@ -1,0 +1,96 @@
+@define-color bg #1e1e2e;
+@define-color fg #cdd6f4;
+@define-color accent #89b4fa;
+@define-color muted #6c7086;
+@define-color surface #313244;
+@define-color hover #45475a;
+@define-color alert #f38ba8;
+@define-color warn #fab387;
+
+* {
+	font-family: "Font Awesome 7 Free Solid", sans-serif;
+	font-size: 12px;
+	min-height: 0;
+	border: none;
+	border-radius: 0;
+}
+
+window#waybar {
+	background: @bg;
+	color: @fg;
+}
+
+#custom-menu,
+#tray,
+#bluetooth,
+#network,
+#backlight,
+#pulseaudio,
+#custom-power,
+#clock,
+#window {
+	padding: 0 10px;
+}
+
+#custom-menu,
+#bluetooth,
+#network,
+#backlight,
+#pulseaudio,
+#custom-power {
+	font-weight: 900;
+}
+
+#window,
+#clock {
+	font-weight: bold;
+}
+
+#custom-menu,
+#workspaces button.focused,
+#bluetooth.connected {
+	color: @accent;
+}
+
+#custom-power {
+	color: @alert;
+}
+
+#backlight.nightlight {
+	color: @warn;
+}
+
+#workspaces button {
+	padding: 0 8px;
+	color: @muted;
+	background: transparent;
+}
+
+#workspaces button:hover {
+	background: @hover;
+	box-shadow: none;
+}
+
+#workspaces button.focused {
+	color: @fg;
+	background: @surface;
+}
+
+#workspaces button.urgent {
+	color: @alert;
+}
+
+#pulseaudio.muted,
+#bluetooth.off,
+#bluetooth.disabled,
+#network.disconnected {
+	color: @muted;
+}
+
+#tray > .passive {
+	-gtk-icon-effect: dim;
+}
+
+#tray > .needs-attention {
+	-gtk-icon-effect: highlight;
+}

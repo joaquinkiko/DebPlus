@@ -1,0 +1,74 @@
+{
+	"modules-left": ["sway/workspaces", "custom/new-workspace", "custom/display-toggle", "custom/scratchpads", "sway/mode"],
+	"modules-center": ["custom/scratch-move", "custom/float-toggle", "sway/window", "custom/close-window"],
+	"modules-right": [],
+
+	"sway/workspaces": {
+		"format": "  {name}  ",
+		"disable-scroll": true,
+		"tooltip": true
+	},
+
+	"sway/window": {
+		"max-length": 80,
+		"separate-outputs": true,
+		"tooltip": true
+	},
+
+	"sway/mode": {
+		"max-length": 50,
+		"tooltip": true
+	},
+
+	"custom/display-toggle": {
+		"format": "  ",
+		"tooltip": true,
+		"tooltip-format": "Toggle mirrored displays",
+		"on-click": "$HOME/.local/bin/sway/display-toggle",
+		"exec-if": "swaymsg -t get_outputs | jq -e '[.[] | select(.active)] | length > 1' >/dev/null",
+		"signal": 8
+	},
+
+	"custom/scratchpads": {
+		"format": "  ",
+		"tooltip": true,
+		"tooltip-format": "Scratchpads",
+		"on-click": "$HOME/.local/bin/sway/scratchpads",
+		"exec-if": "swaymsg -t get_tree | jq -e '.. | objects | select(.name? == \"__i3_scratch\") | .. | objects | select(.pid? != null)' >/dev/null",
+		"signal": 8
+	},
+
+	"custom/scratch-move": {
+		"format": "  ",
+		"tooltip": true,
+		"tooltip-format": "Move window to scratchpad",
+		"on-click": "swaymsg move scratchpad",
+		"exec-if": "swaymsg -t get_tree | jq -e '.. | objects | select(.focused == true and .pid != null)' >/dev/null",
+		"signal": 8
+	},
+
+	"custom/float-toggle": {
+		"format": "  ",
+		"tooltip": true,
+		"tooltip-format": "Toggle floating",
+		"on-click": "swaymsg floating toggle",
+		"exec-if": "swaymsg -t get_tree | jq -e '.. | objects | select(.focused == true and .pid != null)' >/dev/null",
+		"signal": 8
+	},
+
+	"custom/new-workspace": {
+		"format": " \uf0fe ",
+		"tooltip": true,
+		"tooltip-format": "New workspace",
+		"on-click": "$HOME/.local/bin/sway/new-workspace"
+	},
+
+	"custom/close-window": {
+		"format": "  ",
+		"tooltip": true,
+		"tooltip-format": "Close window",
+		"on-click": "swaymsg kill",
+		"exec-if": "swaymsg -t get_tree | jq -e '.. | objects | select(.focused == true and .pid != null)' >/dev/null",
+		"signal": 8
+	}
+}

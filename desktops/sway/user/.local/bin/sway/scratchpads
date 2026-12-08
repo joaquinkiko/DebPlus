@@ -1,0 +1,30 @@
+#!/bin/sh
+# Pick a scratchpad window in fuzzel and show it as floating on the current workspace.
+set -eu
+
+entries=$(swaymsg -t get_tree | python3 -c "
+import json, sys
+
+def leaves(node, in_scratch):
+	if node.get('type') == 'workspace':
+		in_scratch = node.get('name') == '__i3_scratch'
+	children = node.get('nodes', []) + node.get('floating_nodes', [])
+	if not children:
+		if in_scratch and node.get('pid') and 'id' in node:
+			yield node
+		return
+	for child in children:
+		yield from leaves(child, in_scratch)
+
+for window in leaves(json.load(sys.stdin), False):
+	props = window.get('window_properties') or {}
+	app = window.get('app_id') or props.get('class') or 'unknown'
+	print(f\"{window['id']}\t{app}: {window.get('name') or 'untitled'}\")
+")
+
+[ -n "$entries" ] || { notify-send "Scratchpad" "No scratchpad windows"; exit 0; }
+
+selection=$(printf '%s\n' "$entries" | fuzzel --dmenu) || exit 0
+id=$(printf '%s' "$selection" | cut -f1)
+
+swaymsg "[con_id=$id] scratchpad show" >/dev/null

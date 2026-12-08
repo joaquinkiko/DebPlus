@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+next_number=$(swaymsg -t get_workspaces -r | jq 'map(.num) | max + 1')
+swaymsg workspace number "$next_number"
