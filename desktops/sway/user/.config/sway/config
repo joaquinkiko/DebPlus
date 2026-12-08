@@ -81,7 +81,6 @@ exec swayidle -w \
     before-sleep '$lock'
 exec autotiling
 exec udiskie --smart-tray --no-automount
-exec $HOME/.local/bin/sway/focus-signal
 
 exec sh -c 'while swaymsg -t get_version >/dev/null 2>&1; do $wallpaper; sleep $time_wallpaper_cycle; done'
 
@@ -167,7 +166,7 @@ bindsym $mod+f fullscreen
 bindsym $mod+space floating toggle
 bindsym $mod+Shift+minus move scratchpad
 bindsym $mod+minus scratchpad show
-bindsym $mod+plus exec $scratchpad_menu
+bindsym $mod+p exec $scratchpad_menu
 
 mode "resize" {
     bindsym Left resize shrink width 10px

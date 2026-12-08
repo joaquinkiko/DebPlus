@@ -3,60 +3,42 @@
     "position": "top",
     "height": 28,
     "spacing": 0,
-
     "modules-left": [
         "custom/power"
     ],
     "modules-center": [],
     "modules-right": [
         "tray",
-        "pulseaudio",
+        "custom/audio",
         "backlight",
         "battery",
         "clock",
         "custom/menu"
     ],
-
     "custom/menu": {
         "format": "  ",
         "tooltip": "Open application launcher",
         "on-click": "fuzzel"
     },
-
     "tray": {
         "icon-size": 16,
         "spacing": 8,
-		"icons": {
-			"blueman": "",
-			"nm-applet": "",
-			"udiskie": ""
-		},
+        "icons": {
+            "blueman": "",
+            "nm-applet": "",
+            "udiskie": ""
+        },
         "tooltip": true
     },
-
     "backlight": {
         "format": "{percent}% {icon}",
         "format-icons": [
-            "\uf186",
-            "\uf185"
+            "",
+            ""
         ],
         "tooltip-format": "Brightness {percent}%",
         "on-click": "$HOME/.local/bin/wm/nightlight toggle"
     },
-
-    "pulseaudio": {
-        "format": "{icon}",
-        "format-muted": "\uf6a9",
-        "format-icons": [
-            "\uf026",
-            "\uf027",
-            "\uf028"
-        ],
-        "tooltip-format": "{volume}%",
-        "on-click-right": "pactl set-sink-mute @DEFAULT_SINK@ toggle",
-        "on-click": "pavucontrol"
-    },
-
     "battery": {
         "interval": 60,
         "format": "{capacity}% {icon}",
@@ -101,7 +83,6 @@
         },
         "tooltip-format": "{capacity}% ({timeTo})"
     },
-
     "clock": {
         "format": "{:%H:%M}  ",
         "tooltip-format": "<tt><small>{calendar}</small></tt>",
@@ -120,10 +101,19 @@
             }
         }
     },
-    
-    	"custom/power": {
-		"format": "  ",
-		"tooltip": "Power menu",
-		"on-click": "$HOME/.local/bin/fuzzel/power"
-	}
+    "custom/power": {
+        "format": "  ",
+        "tooltip": "Power menu",
+        "on-click": "$HOME/.local/bin/fuzzel/power"
+    },
+    "custom/audio": {
+        "exec": "$HOME/.local/bin/wm/audio-status",
+        "return-type": "json",
+        "interval": 1,
+        "tooltip": true,
+        "on-click": "pavucontrol",
+        "on-click-right": "pactl set-sink-mute @DEFAULT_SINK@ toggle",
+        "on-scroll-up": "pactl set-sink-volume @DEFAULT_SINK@ +5%",
+        "on-scroll-down": "pactl set-sink-volume @DEFAULT_SINK@ -5%"
+    }
 }

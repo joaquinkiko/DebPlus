@@ -25,10 +25,10 @@ window#waybar {
 #bluetooth,
 #network,
 #backlight,
-#pulseaudio,
+#custom-audio,
 #custom-power,
 #clock,
-#window {
+#custom-window-menu {
 	padding: 0 10px;
 }
 
@@ -36,12 +36,12 @@ window#waybar {
 #bluetooth,
 #network,
 #backlight,
-#pulseaudio,
+#custom-audio,
 #custom-power {
 	font-weight: 900;
 }
 
-#window,
+#custom-window-menu,
 #clock {
 	font-weight: bold;
 }
@@ -80,7 +80,7 @@ window#waybar {
 	color: @alert;
 }
 
-#pulseaudio.muted,
+#custom-audio.muted,
 #bluetooth.off,
 #bluetooth.disabled,
 #network.disconnected {

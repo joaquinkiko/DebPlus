@@ -25,3 +25,13 @@ if [ -f "$waybar_fragment" ] && [ -f "$waybar_base" ]; then
 	chown "$(id -u "$DEBPLUS_USER"):$(id -g "$DEBPLUS_USER")" "$waybar_base"
 	rm -f "$waybar_fragment"
 fi
+
+# Greeter: nwg-hello preselects the session it last saved for a user, from its cache file.
+# Record Sway (its session Exec value) for the new user so the login screen starts on it.
+cache_dir=/var/cache/nwg-hello
+cache_file="$cache_dir/cache.json"
+mkdir -p "$cache_dir"
+printf '{"user": "%s", "sessions": {"%s": "sway"}}\n' "$DEBPLUS_USER" "$DEBPLUS_USER" > "$cache_file"
+# The greeter process runs as _greetd and rewrites this file at login, so it must own it
+chown _greetd "$cache_file" 2>/dev/null || true
+chmod 644 "$cache_file"

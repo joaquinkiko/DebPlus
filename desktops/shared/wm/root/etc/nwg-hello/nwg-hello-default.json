@@ -21,5 +21,5 @@
     "avatar-border-width": 1,
     "avatar-border-color": "#eee",
     "avatar-corner-radius": 15,
-    "avatar-circle": true,
+    "avatar-circle": true
 }

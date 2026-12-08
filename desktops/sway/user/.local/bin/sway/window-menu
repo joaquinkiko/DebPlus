@@ -1,0 +1,21 @@
+#!/bin/sh
+# Menu for the focused window: close, toggle floating, move to scratchpad, or move to workspace 1-22.
+set -eu
+
+choice=$(printf '%s\n' "Close" "Toggle float" "Move to scratchpad" "Move to workspace" |
+	fuzzel --dmenu --prompt 'Window: ') || exit 0
+
+case $choice in
+	"Close") swaymsg kill >/dev/null ;;
+	"Toggle float") swaymsg floating toggle >/dev/null ;;
+	"Move to scratchpad") swaymsg move scratchpad >/dev/null ;;
+	"Move to workspace")
+		workspace=$(seq 1 22 | fuzzel --dmenu --prompt 'Move to workspace: ') || exit 0
+		case $workspace in
+			''|*[!0-9]*) exit 0 ;;
+		esac
+		if [ "$workspace" -ge 1 ] && [ "$workspace" -le 22 ]; then
+			swaymsg move container to workspace number "$workspace" >/dev/null
+		fi
+		;;
+esac

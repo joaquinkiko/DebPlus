@@ -1,5 +1,6 @@
 #!/bin/sh
 # Pick a scratchpad window in fuzzel and show it as floating on the current workspace.
+# With no scratchpad windows, fuzzel shows a single line saying so.
 set -eu
 
 entries=$(swaymsg -t get_tree | python3 -c "
@@ -22,9 +23,11 @@ for window in leaves(json.load(sys.stdin), False):
 	print(f\"{window['id']}\t{app}: {window.get('name') or 'untitled'}\")
 ")
 
-[ -n "$entries" ] || { notify-send "Scratchpad" "No scratchpad windows"; exit 0; }
+if [ -z "$entries" ]; then
+	printf '%s\n' "No scratchpad windows" | fuzzel --dmenu --prompt 'Scratchpad: ' >/dev/null || true
+	exit 0
+fi
 
-selection=$(printf '%s\n' "$entries" | fuzzel --dmenu) || exit 0
+selection=$(printf '%s\n' "$entries" | fuzzel --dmenu --prompt 'Scratchpad: ') || exit 0
 id=$(printf '%s' "$selection" | cut -f1)
-
 swaymsg "[con_id=$id] scratchpad show" >/dev/null
