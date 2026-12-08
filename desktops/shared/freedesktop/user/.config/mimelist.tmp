@@ -1,0 +1,75 @@
+# MIME type | preferred desktop files in order of priority
+# Deleted post install
+
+# Web
+text/html | firefox-esr.desktop brave-browser.desktop waterfox.desktop chromium.desktop
+x-scheme-handler/http | firefox-esr.desktop brave-browser.desktop waterfox.desktop chromium.desktop
+x-scheme-handler/https | firefox-esr.desktop brave-browser.desktop waterfox.desktop chromium.desktop
+x-scheme-handler/mailto | thunderbird.desktop
+x-scheme-handler/magnet | qbittorrent.desktop transmission-gtk.desktop
+x-scheme-handler/steam | steam.desktop
+
+# Files and folders
+inode/directory | org.kde.dolphin.desktop thunar.desktop nemo.desktop org.gnome.Nautilus.desktop
+
+# Text and code
+text/plain | org.kde.kate.desktop org.gnome.TextEditor.desktop sublime_text.desktop code.desktop
+text/markdown | org.kde.kate.desktop org.gnome.TextEditor.desktop sublime_text.desktop code.desktop
+text/x-python | org.kde.kate.desktop sublime_text.desktop code.desktop org.gnome.TextEditor.desktop
+text/x-shellscript | org.kde.kate.desktop sublime_text.desktop code.desktop org.gnome.TextEditor.desktop
+application/json | org.kde.kate.desktop sublime_text.desktop code.desktop org.gnome.TextEditor.desktop
+application/xml | org.kde.kate.desktop sublime_text.desktop code.desktop org.gnome.TextEditor.desktop
+
+# Documents
+application/pdf | org.kde.okular.desktop org.gnome.Evince.desktop firefox-esr.desktop waterfox.desktop chromium.desktop brave-browser.desktop
+application/epub+zip | org.kde.okular.desktop org.gnome.Evince.desktop
+application/vnd.oasis.opendocument.text | libreoffice-writer.desktop
+application/vnd.oasis.opendocument.spreadsheet | libreoffice-calc.desktop
+application/vnd.oasis.opendocument.presentation | libreoffice-impress.desktop
+application/msword | libreoffice-writer.desktop
+application/rtf | libreoffice-writer.desktop
+application/vnd.openxmlformats-officedocument.wordprocessingml.document | libreoffice-writer.desktop
+application/vnd.ms-excel | libreoffice-calc.desktop
+application/vnd.openxmlformats-officedocument.spreadsheetml.sheet | libreoffice-calc.desktop
+text/csv | libreoffice-calc.desktop
+application/vnd.ms-powerpoint | libreoffice-impress.desktop
+application/vnd.openxmlformats-officedocument.presentationml.presentation | libreoffice-impress.desktop
+
+# Images
+image/png | org.kde.gwenview.desktop org.gnome.Loupe.desktop imv.desktop org.gnome.eog.desktop
+image/jpeg | org.kde.gwenview.desktop org.gnome.Loupe.desktop imv.desktop org.gnome.eog.desktop
+image/gif | org.kde.gwenview.desktop org.gnome.Loupe.desktop imv.desktop org.gnome.eog.desktop
+image/webp | org.kde.gwenview.desktop org.gnome.Loupe.desktop imv.desktop org.gnome.eog.desktop
+image/svg+xml | org.kde.gwenview.desktop org.gnome.Loupe.desktop org.gnome.eog.desktop
+image/x-xcf | gimp.desktop
+application/x-krita | org.kde.krita.desktop
+
+# Audio
+audio/mpeg | rhythmbox.desktop org.xfce.parole.desktop vlc.desktop org.kde.dragonplayer.desktop
+audio/flac | rhythmbox.desktop org.xfce.parole.desktop vlc.desktop org.kde.dragonplayer.desktop
+audio/ogg | rhythmbox.desktop org.xfce.parole.desktop vlc.desktop org.kde.dragonplayer.desktop
+audio/x-wav | rhythmbox.desktop org.xfce.parole.desktop vlc.desktop org.kde.dragonplayer.desktop
+
+# Video
+video/mp4 | vlc.desktop mpv.desktop org.xfce.parole.desktop org.gnome.Totem.desktop org.kde.dragonplayer.desktop
+video/x-matroska | vlc.desktop mpv.desktop org.xfce.parole.desktop org.gnome.Totem.desktop org.kde.dragonplayer.desktop
+video/webm | vlc.desktop mpv.desktop org.xfce.parole.desktop org.gnome.Totem.desktop org.kde.dragonplayer.desktop
+video/quicktime | vlc.desktop mpv.desktop org.xfce.parole.desktop org.gnome.Totem.desktop org.kde.dragonplayer.desktop
+
+# Archives
+application/zip | org.gnome.FileRoller.desktop
+application/x-7z-compressed | org.gnome.FileRoller.desktop
+application/x-tar | org.gnome.FileRoller.desktop
+application/gzip | org.gnome.FileRoller.desktop
+application/x-xz | org.gnome.FileRoller.desktop
+application/x-bzip2 | org.gnome.FileRoller.desktop
+
+# Torrents
+application/x-bittorrent | qbittorrent.desktop transmission-gtk.desktop
+
+# Wine (Windows executables and installers)
+application/x-ms-dos-executable | wine-extension-exe.desktop
+application/x-msdownload | wine-extension-exe.desktop
+application/x-ms-executable | wine-extension-exe.desktop
+application/x-msi | wine-extension-msi.desktop
+application/x-ms-shortcut | wine-extension-lnk.desktop
