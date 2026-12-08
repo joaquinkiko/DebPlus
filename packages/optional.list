@@ -8,3 +8,6 @@ rsync|timeshift
 unattended-upgrades|auto_updates
 systemd-zram-generator|zram
 os-prober|dual_boot
+apparmor|apparmor
+apparmor-utils|apparmor
+apparmor-profiles|apparmor

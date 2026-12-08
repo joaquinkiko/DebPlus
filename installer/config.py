@@ -43,6 +43,7 @@ class Config:
 	ufw: bool = False  # enable UFW with the rules from firewall.list
 	ufw_incoming: str = "deny"
 	ufw_outgoing: str = "allow"
+	apparmor: bool = False  # AppArmor MAC: apparmor, apparmor-utils, apparmor-profiles
 	firewall_rules: list = field(default_factory=firewall_default_ids)  # ids from firewall.list
 	git_name: str = ""
 	git_email: str = ""
@@ -168,6 +169,7 @@ class Config:
 			(not self.zram, "no zram"),
 			(self.mirror != MIRROR, "custom mirror"),
 			(self.ufw, "ufw"),
+			(self.apparmor, "apparmor"),
 		)
 		return [label for enabled, label in conditions if enabled]
 

@@ -1392,6 +1392,8 @@ def advanced(app):
 		            "Recommended. Used before any swap partition."),
 		*_flag_rows(app, "auto_updates", "  Automatic security updates",
 		            "Installs security fixes daily. Never reboots on its own."),
+		*_flag_rows(app, "apparmor", "  AppArmor",
+		            "Mandatory access control. Confines services to profiles."),
 		*_described(urwid.CheckBox("  32-bit (i386) support", state=config.multiarch_i386,
 		                           on_state_change=_on_multiarch, user_data=app),
 		            "Adds the i386 architecture for 32-bit libraries and apps."),
