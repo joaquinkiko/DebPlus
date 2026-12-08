@@ -20,7 +20,7 @@ xfsprogs
 e2fsprogs
 dosfstools
 ufw
-man
+man-db
 openssh-client
 openssl
 zip
