@@ -481,7 +481,7 @@ def _partition_free_space(config: Config):
 def _format_layout(config: Config):
 	msg("Formatting...")
 	for role, part in config.layout.items():
-		if not part["format"]:
+		if not part["format"] or (role == "home" and config.system_only):
 			continue
 		device = _device(config, role)
 		if role == "esp":
@@ -1066,11 +1066,18 @@ def create_users(config: Config):
 	msg("Creating users")
 	for group in ("lpadmin", "netdev", "audio", "video", "sudo"):
 		_chroot(["groupadd", "-f", group])
-	user_known = subprocess.run(["chroot", MNT, "id", config.username],
-	                            capture_output=True).returncode == 0
-	if not user_known:
-		_chroot(["useradd", "-m", "-G", "sudo,audio,video,netdev,lpadmin",
-		         "-s", "/bin/bash", config.username])
+	if config.system_only and config.existing_user:
+		# Same name, UID, and GID as the kept /home, so the files still belong to this account
+		name, uid, gid = config.existing_user
+		_chroot(["groupadd", "-f", "-g", str(gid), name])
+		_chroot(["useradd", "-M", "-d", f"/home/{name}", "-u", str(uid), "-g", str(gid),
+				"-G", "sudo,audio,video,netdev,lpadmin", "-s", "/bin/bash", name])
+	else:
+		user_known = subprocess.run(["chroot", MNT, "id", config.username],
+									capture_output=True).returncode == 0
+		if not user_known:
+			_chroot(["useradd", "-m", "-G", "sudo,audio,video,netdev,lpadmin",
+					"-s", "/bin/bash", config.username])
 	_chpasswd(f"{config.username}:{config.user_pass}")
 	if config.root_pass:
 		_chpasswd(f"root:{config.root_pass}")

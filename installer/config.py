@@ -56,6 +56,8 @@ class Config:
 	custom_swap_gib: int = 0  # 0 means no swap partition
 	custom_root_gib: int = 0  # 0 means not set: one root that takes the rest
 	custom_home_gib: int = 0  # 0 means not set: home fills the rest when root is set
+	system_only: bool = False  # reinstall the system and keep the existing /home partition
+	existing_user: tuple = None  # (name, uid, gid) of the account found in the kept /home
 	online: bool = True  # False when there is no internet. Set through set_online()
 	layout: dict = field(default_factory=dict)  # role -> {"device", "format"}
 	zram: bool = True  # compressed swap in RAM, from systemd-zram-generator
@@ -90,11 +92,15 @@ class Config:
 		if not self.manual:
 			return True
 		needed = {"root"} | ({"esp"} if self.boot_mode == "uefi" else set())
+		if self.system_only:
+			needed.add("home")
 		if self.luks:
 			needed.add("boot")
 		return needed <= set(self.layout)
 
 	def erase_text(self) -> str:
+		if self.system_only:
+			return "Only root, swap, and boot are formatted. /home is kept"
 		if self.manual:
 			return "Only the selected partitions will be formatted"
 		if self.free_space:

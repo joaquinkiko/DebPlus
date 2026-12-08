@@ -11,6 +11,7 @@ import signal
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -519,6 +520,30 @@ def check_repo(url):
 
 
 # ── Package lists ──────────────────────────────────────────────────────
+
+def home_accounts(device):
+		"""(name, uid, gid) of each account that owns a folder in the /home partition on device, by name."""
+		mount_point = tempfile.mkdtemp(prefix="debplus-home-")
+		accounts = []
+		try:
+			if run(["mount", "-o", "ro", device, mount_point]).returncode != 0:
+				return accounts
+			try:
+				for name in sorted(os.listdir(mount_point)):
+					path = os.path.join(mount_point, name)
+					if not os.path.isdir(path) or os.path.islink(path):
+						continue
+					if not re.match(r"^[a-z][a-z0-9_-]{0,31}$", name):
+						continue
+					info = os.stat(path)
+					if 1000 <= info.st_uid < 65534:
+						accounts.append((name, info.st_uid, info.st_gid))
+			finally:
+				run(["umount", mount_point])
+		finally:
+			os.rmdir(mount_point)
+		return accounts
+
 
 def run(command):
 	"""Run a shell string or argv list, capturing output."""

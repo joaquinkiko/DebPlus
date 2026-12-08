@@ -467,6 +467,7 @@ def _reset_mode(config, manual=False):
 	config.manual = manual
 	config.custom = False
 	config.free_space = False
+	config.system_only = False
 
 
 def _choose_disk(app, device):
@@ -522,6 +523,9 @@ def partition_mode(app):
 		 lambda: custom_sizes(app, free_space=True)),
 		("Manual", "Use existing partitions. Only the ones you pick are formatted.",
 		 lambda: partition_layout(app)),
+		("System only (keep /home)",
+		"Reinstall the system on existing root and /home partitions. /home and its files are kept.",
+		lambda: partition_layout(app, system_only=True)),
 	]
 	items = _automatic_rows(app)
 	for title, description, callback in modes:
@@ -647,21 +651,56 @@ def _default_format(disk, role, device):
 	return filesystem != "vfat"
 
 
+def _format_for(config, role, device):
+	"""Whether the partition is formatted. In system-only mode /home is never formatted."""
+	if config.system_only and role == "home":
+		return False
+	return _default_format(config.disk, role, device)
+
+
+def _adopt_home_user(config):
+	"""Use the first account that owns a folder in the kept /home for the new system."""
+	accounts = utils.home_accounts(config.layout["home"]["device"])
+	config.existing_user = accounts[0] if accounts else None
+	config.username = accounts[0][0] if accounts else ""
+
+
 def _assign(app, role, device):
-	layout = app.config.layout
+	config = app.config
+	layout = config.layout
 	for other_role in [name for name, part in layout.items() if part["device"] == device]:
 		del layout[other_role]
 	if device is None:
 		layout.pop(role, None)
 	else:
-		layout[role] = {"device": device, "format": _default_format(app.config.disk, role, device)}
+		layout[role] = {"device": device, "format": _format_for(config, role, device)}
+	if config.system_only:
+		if "home" not in layout:
+			config.existing_user = None
+			config.username = ""
+		elif role == "home":
+			_adopt_home_user(config)
 	partition_layout(app)
+
+
+def _system_only_problem(config):
+	if "home" not in config.layout:
+		return "System only needs a separate /home partition"
+	if config.filesystem not in ("ext4", "xfs"):
+		return "System only needs ext4 or xfs for root. Pick one under Filesystem"
+	if not config.existing_user:
+		return "No user folders found in /home"
+	return ""
 
 
 def _finish_manual(app):
 	config = app.config
 	if not config.layout_ready():
 		partition_layout(app, "Choose a root partition, and an EFI partition on UEFI.")
+		return
+	problem = _system_only_problem(config) if config.system_only else ""
+	if problem:
+		partition_layout(app, problem)
 		return
 	filesystems = {device: fs for device, _size, fs in utils.partition_rows(config.disk)}
 	esp = config.layout.get("esp")
@@ -683,20 +722,28 @@ def _finish_manual(app):
 	app.show_main()
 
 
-def partition_layout(app, error=""):
+def partition_layout(app, error="", system_only=None):
 	config = app.config
+	if system_only is None:
+		system_only = config.system_only
 	_reset_mode(config, manual=True)
+	config.system_only = system_only
 	partitions = utils.partition_rows(config.disk)
 	items = []
+	if system_only:
+		items.append(urwid.Text(("label", "  Keeps /home and its files. Root, swap, and boot are formatted.")))
+		items.append(urwid.Divider())
 	for role, label in _manual_roles(config.boot_mode, config.luks):
+		if system_only and role == "home":
+			label = "Home (/home), kept, required"
 		selected = config.layout.get(role)
 		items.append(urwid.Text(("bold", f"  {label}")))
 		for device, size, filesystem in partitions:
 			marker = "*" if selected and selected["device"] == device else " "
 			items.append(_action(f"  {marker} {device:<16}{size:<9}{filesystem}",
-			                     lambda _, r=role, d=device: _assign(app, r, d)))
+								lambda _, r=role, d=device: _assign(app, r, d)))
 		items.append(_action("    None", lambda _, r=role: _assign(app, r, None)))
-		if role in ("home", "esp", "boot") and selected:
+		if selected and (role in ("esp", "boot") or (role == "home" and not system_only)):
 			items.append(urwid.CheckBox(
 				"    Format (erases this partition)", state=selected["format"],
 				on_state_change=_on_format, user_data=(app, role)))
@@ -710,8 +757,7 @@ def partition_layout(app, error=""):
 		_back_button(app),
 	]
 	_open(app, "Manual Partitioning", items,
-	      footer_text="  ↑↓ navigate  Space toggle  Enter select  Esc back")
-
+		footer_text="  ↑↓ navigate  Space toggle  Enter select  Esc back")
 
 # ── Filesystem ─────────────────────────────────────────────────────────
 
@@ -884,7 +930,15 @@ def hostname(app):
 
 
 def user(app):
-	username_edit = SubmitEdit("  Username: ", app.config.username)
+	config = app.config
+	kept_user = config.system_only and bool(config.existing_user)
+	if kept_user:
+		username_edit = None
+		username_row = urwid.Text([("label", "  Username: "), ("value", config.username),
+								("label", "  (kept from /home)")])
+	else:
+		username_edit = SubmitEdit("  Username: ", config.username)
+		username_row = username_edit
 	pass_edit = SubmitEdit("  Password: ", mask="*")
 	pass_confirm = SubmitEdit("  Confirm:  ", mask="*")
 	root_edit = SubmitEdit("  Root password: ", mask="*")
@@ -892,26 +946,26 @@ def user(app):
 	error_text = urwid.Text("")
 
 	def accept(_=None):
-		name = username_edit.edit_text
+		name = config.username if username_edit is None else username_edit.edit_text
 		error = _validate([
-			*_username_rules(name),
+			*([] if kept_user else _username_rules(name)),
 			(not pass_edit.edit_text, "Password cannot be empty"),
 			(pass_edit.edit_text != pass_confirm.edit_text, "User passwords don't match"),
 			(root_edit.edit_text and root_edit.edit_text != root_confirm.edit_text,
-			 "Root passwords don't match"),
+			"Root passwords don't match"),
 		])
 		if error:
 			_show_error(error_text, error)
 		else:
-			app.config.username = name
-			app.config.user_pass = pass_edit.edit_text
-			app.config.root_pass = root_edit.edit_text
+			config.username = name
+			config.user_pass = pass_edit.edit_text
+			config.root_pass = root_edit.edit_text
 			app.show_main()
 
 	items = [
 		urwid.Text(("label", "  Lowercase letters, numbers, hyphens, underscores.")),
 		urwid.Divider(),
-		username_edit,
+		username_row,
 		pass_edit,
 		_strength_text(pass_edit),
 		pass_confirm,
@@ -924,9 +978,9 @@ def user(app):
 		urwid.Divider(),
 		_action(("bold", "  Accept"), accept),
 	]
-	fields = [username_edit, pass_edit, pass_confirm, root_edit, root_confirm]
+	fields = [field for field in (username_edit, pass_edit, pass_confirm, root_edit, root_confirm)
+			if field is not None]
 	_form_screen(app, "User Account", _with_back(app, items), fields, accept)
-
 
 # ── Desktop and window managers ────────────────────────────────────────
 
@@ -1394,6 +1448,7 @@ def summary(app):
 	rows = [
 		("Boot mode",      config.boot_mode.upper()),
 		("Install mode",   "online" if config.online else "offline"),
+		*([("Mode", "system only, /home kept")] if config.system_only else []),
 		("Disk",           config.disk),
 		("Filesystem",     config.filesystem),
 		("Keyboard",       config.keymap),

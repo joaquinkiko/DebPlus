@@ -240,22 +240,27 @@ class App:
 	def _plan_panel(self):
 		config = self.config
 		rows = [urwid.Divider()]
-		for label, value in [
-			("Boot",       config.boot_mode.upper()),
-			("Disk",       config.disk),
+		plan = [
+			("Boot", config.boot_mode.upper()),
+			("Mode", "system only, /home kept" if config.system_only else ""),
+			("Disk", config.disk),
 			("Filesystem", config.filesystem),
-			("Keyboard",   config.keymap),
-			("Timezone",   config.timezone),
-			("Locale",     config.locale),
-			("Hostname",   config.hostname),
-			("User",       config.username),
-			("Desktop",    config.desktop_label()),
+			("Keyboard", config.keymap),
+			("Timezone", config.timezone),
+			("Locale", config.locale),
+			("Hostname", config.hostname),
+			("User", config.username),
+			("Desktop", config.desktop_label()),
 			("Encryption", "LUKS2" if config.luks else "none"),
-			("Snapshots",  config.snapshot_label()),
-			("Components", ", ".join(["main"] + config.components)),
-			("Extras",     ", ".join(config.selected_packages())),
-			("Advanced",   ", ".join(config.advanced_labels())),
-		]:
+			("Snapshots", config.snapshot_label()),
+			("Components", ", ".join(config.components)),
+			("Extras", str(len(config.selected_packages())) if config.selected_packages() else "none"),
+			("Advanced", ", ".join(config.advanced_labels())),
+		]
+		hidden_when_empty = ("Mode", "Components", "Advanced")
+		for label, value in plan:
+			if label in hidden_when_empty and not value:
+				continue
 			style = "value" if value else "unset"
 			rows.append(urwid.Text(
 				[("label", f" {label:<13}"), (style, value or "not set")]))
