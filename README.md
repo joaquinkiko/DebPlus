@@ -1,5 +1,7 @@
 # DebPlus
 
+![Release](https://img.shields.io/github/v/release/joaquinkiko/DebPlus)
+
 A TUI installer for Debian 13 "trixie", derived from [butterknife](https://justaguy.dev/drew/butterknife), by the Butterbian project.
 
 Terminal-based. Deliberately simple and elegant. Boot from ISO, choose your settings and windows manager, and reboot into your configured system. System setup kept simple.
