@@ -9,15 +9,15 @@
     "modules-center": [],
     "modules-right": [
         "tray",
-        "custom/audio",
+        "pulseaudio",
         "backlight",
         "battery",
         "clock",
         "custom/menu"
     ],
     "custom/menu": {
-        "format": "  ",
-        "tooltip": "Open application launcher",
+        "format": "  ",
+        "tooltip": false,
         "on-click": "fuzzel"
     },
     "tray": {
@@ -25,15 +25,18 @@
         "spacing": 8,
         "icons": {
             "blueman": "",
-            "nm-applet": "",
-            "udiskie": ""
+            "NetworkManager": "",
+            "udiskie": "",
+            "steam": "",
+            "qbittorrent": ""
         },
         "tooltip": true
     },
     "backlight": {
-        "format": "{percent}% {icon}",
+        "format": "{icon}",
         "format-icons": [
             "",
+            "",
             ""
         ],
         "tooltip-format": "Brightness {percent}%",
@@ -41,7 +44,7 @@
     },
     "battery": {
         "interval": 60,
-        "format": "{capacity}% {icon}",
+        "format": "{icon}",
         "format-icons": {
             "default": [
                 "󰂎",
@@ -71,15 +74,13 @@
             ]
         },
         "states": {
-            "warning": 30,
-            "critical": 15
+            "warning": 25,
+            "critical": 10
         },
         "events": {
-            "on-discharging-warning": "notify-send -u normal 'Low Battery'",
-            "on-discharging-critical": "notify-send -u critical 'Very Low Battery'",
-            "on-charging-100": "notify-send -u normal 'Battery Full!'",
-            "on-discharging": "notify-send -u normal 'Power Switch' Discharging",
-            "on-charging": "notify-send -u normal 'Power Switch' Charging"
+            "on-discharging-warning": "notify-send -u normal 'Battery Low (25%)'",
+            "on-discharging-critical": "notify-send -u critical 'Battery Critical (10%)'",
+            "on-charging-100": "notify-send -u normal 'Battery Full'"
         },
         "tooltip-format": "{capacity}% ({timeTo})"
     },
@@ -103,17 +104,23 @@
     },
     "custom/power": {
         "format": "  ",
-        "tooltip": "Power menu",
+        "tooltip": false,
         "on-click": "$HOME/.local/bin/fuzzel/power"
     },
-    "custom/audio": {
-        "exec": "$HOME/.local/bin/wm/audio-status",
-        "return-type": "json",
-        "interval": 1,
-        "tooltip": true,
+    "pulseaudio": {
+        "format": "{icon}",
+        "format-muted": "",
+        "format-icons": {
+            "headphone": "",
+            "headset": "",
+            "default": [
+            "",
+            "",
+            ""
+            ]
+        },
+        "scroll-step": 1,
         "on-click": "pavucontrol",
-        "on-click-right": "pactl set-sink-mute @DEFAULT_SINK@ toggle",
-        "on-scroll-up": "pactl set-sink-volume @DEFAULT_SINK@ +5%",
-        "on-scroll-down": "pactl set-sink-volume @DEFAULT_SINK@ -5%"
+        "tooltip-format": "Input: {desc} {volume}%\nOutput: {source_desc} {source_volume}%"
     }
 }

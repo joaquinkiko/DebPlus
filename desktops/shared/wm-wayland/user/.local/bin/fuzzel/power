@@ -8,14 +8,15 @@ confirm() {
 	[[ $answer == Yes ]]
 }
 
-selected=$(printf 'Suspend\nHibernate\nLock\nLogout\nReboot\nShutdown\n' |
+selected=$(printf 'Info\nSuspend\nHibernate\nLock\nLogout\nReboot\nShutdown\n' |
 	fuzzel --dmenu --prompt="Power: ") || exit 0
 
 case $selected in
+    Info) "$HOME/.local/bin/fuzzel/system-info" ;;
 	Suspend) systemctl suspend ;;
 	Hibernate) systemctl hibernate ;;
 	Lock) "$HOME/.local/bin/wm/lock" ;;
-	Logout) swaymsg exit ;;
+	Logout) confirm "Logout? " && swaymsg exit ;;
 	Reboot) confirm "Reboot? " && systemctl reboot ;;
 	Shutdown) confirm "Shutdown? " && systemctl poweroff ;;
 esac

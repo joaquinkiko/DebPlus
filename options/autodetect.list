@@ -36,6 +36,7 @@ hybrid|*|switcheroo-control|add
 laptop|*|power-profiles-daemon|add
 vm|*|qemu-guest-agent spice-vdagent|add
 sensors|*|lm-sensors|add
-always|*|firmware-misc-nonfree|add
+always|*|firmware-misc-nonfree|suggest
 always|*|cups cups-filters cups-browsed avahi-daemon|suggest
 always|*|printer-driver-gutenprint hplip printer-driver-escpr printer-driver-brlaser printer-driver-splix|suggest
+always|*|fwupd|suggest

@@ -72,7 +72,7 @@ focus_follows_mouse no
 exec dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP=sway
 exec lxpolkit
 exec nm-applet --indicator
-exec $HOME/.local/bin/wm/bluetooth-applet
+exec blueman-applet
 exec mako
 exec swayidle -w \
     timeout $time_lock '$lock' \
@@ -195,9 +195,10 @@ for_window [app_id="pavucontrol"] floating enable
 for_window [app_id="iwgtk"] floating enable
 for_window [app_id="blueman-manager"] floating enable
 for_window [app_id="lxpolkit"] floating enable
-for_window [title="^(Open|Save|Choose|Select|Upload)( |$)"] floating enable
-for_window [title="^(Open|Save) (File|Files|Folder|As)"] floating enable
-for_window [title="^(Confirm|Are you sure|Warning|Error|Question|Authentication Required)"] floating enable
+for_window [title="(^| )(Create|Settings)"] floating enable
+for_window [title="(^| )(Open|Save|Choose|Select|Upload)"] floating enable
+for_window [title="(^| )(Open|Save) (File|Files|Folder|As)"] floating enable
+for_window [title="(^| )(Confirm|Are you sure|Warning|Error|Question|Authentication Required)"] floating enable
 
 bar {
     swaybar_command waybar

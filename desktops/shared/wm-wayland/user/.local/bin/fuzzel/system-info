@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Read-only system info for fuzzel. Esc closes.
+set -uo pipefail
+
+operating_system=$(. /etc/os-release && printf '%s' "$PRETTY_NAME")
+memory_text=$(free -h | awk '/^Mem:/ {print $3 " used / " $2}')
+swap_text=$(free -h | awk '/^Swap:/ {print $3 " used / " $2}')
+disk_text=$(df -h / | awk 'NR == 2 {print $3 " used / " $2 " (" $5 ")"}')
+
+cpu_model=$(awk -F': ' '/^model name/ {print $2; exit}' /proc/cpuinfo)
+cpu_cores=$(nproc)
+cpu_usage=$(top -bn1 | awk -F'[, ]+' '/^%?Cpu/ {printf "%.1f%% busy", 100 - $8; exit}')
+
+cpu_temp_c=""
+for zone in /sys/class/thermal/thermal_zone*; do
+	[[ $(cat "$zone/type") == x86_pkg_temp || $(cat "$zone/type") == coretemp ]] || continue
+	cpu_temp_c=$(( $(cat "$zone/temp") / 1000 ))
+	break
+done
+cpu_temp_text=${cpu_temp_c:+${cpu_temp_c}°C}
+cpu_temp_text=${cpu_temp_text:-n/a}
+
+gpu_names=$(lspci | awk -F': ' '/VGA|3D|Display/ {print $2}' | paste -sd ';' - | sed 's/;/; /g')
+gpu_usage="n/a"
+command -v nvidia-smi >/dev/null && gpu_usage=$(nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader)
+
+gpu_temp_c=$(nvidia-smi --query-gpu=temperature.gpu --format=csv,noheader 2>/dev/null)
+gpu_temp_text=${gpu_temp_c:+${gpu_temp_c}°C}
+gpu_temp_text=${gpu_temp_text:-n/a}
+
+gpu_lines=()
+[[ -n $gpu_names ]] && gpu_lines=("GPU: $gpu_names" "GPU usage: $gpu_usage" "GPU temp: $gpu_temp_text")
+
+printf '%s\n' \
+	"Host: $(uname -n)" \
+	"OS: $operating_system" \
+	"Kernel: $(uname -r)" \
+	"Uptime: $(uptime -p)" \
+	"Load: $(awk '{print $1, $2, $3}' /proc/loadavg)" \
+	"Memory: $memory_text" \
+	"Swap: $swap_text" \
+	"Disk /: $disk_text" \
+	"${gpu_lines[@]}" \
+	"CPU: $cpu_model ($cpu_cores threads, $cpu_usage)" \
+	"CPU temp: $cpu_temp_text" |
+	fuzzel --dmenu --prompt="System: " >/dev/null

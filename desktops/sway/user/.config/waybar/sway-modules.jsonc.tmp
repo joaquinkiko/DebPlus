@@ -1,41 +1,38 @@
 {
-	"modules-left": ["sway/workspaces", "custom/new-workspace", "custom/scratchpads", "sway/mode"],
-	"modules-center": ["custom/window-menu"],
+	"modules-left": ["sway/workspaces", "custom/new-workspace", "sway/scratchpad", "sway/mode"],
+	"modules-center": ["sway/window"],
 	"modules-right": [],
 
 	"sway/workspaces": {
 		"format": "  {name}  ",
 		"disable-scroll": true,
-		"tooltip": true,
-		"persistent-workspaces": { "*": 1 }
+		"all-outputs": true,
+		"tooltip": false,
+		"persistent-workspaces": { "1": [] }
 	},
 
 	"sway/mode": {
 		"max-length": 50,
-		"tooltip": true
+		"tooltip": false
 	},
-
-	"custom/window-menu": {
+	
+	"sway/window": {
 		"format": "{}",
-		"max-length": 80,
-		"escape": true,
-		"tooltip": true,
-		"tooltip-format": "Window menu",
-		"exec": "$HOME/.local/bin/sway/window-title",
+		"max-length": 50,
+		"tooltip": false,
 		"on-click": "$HOME/.local/bin/sway/window-menu"
 	},
 
-	"custom/scratchpads": {
-		"format": "  ",
-		"tooltip": true,
-		"tooltip-format": "Scratchpads",
+	"sway/scratchpad": {
+		"format": "  {icon} {count}  ",
+		"show-empty": false,
+		"format-icons": ["", ""],
 		"on-click": "$HOME/.local/bin/sway/scratchpads"
 	},
 
 	"custom/new-workspace": {
 		"format": " \uf0fe ",
-		"tooltip": true,
-		"tooltip-format": "New workspace",
+		"tooltip": false,
 		"on-click": "$HOME/.local/bin/sway/new-workspace"
 	}
 }

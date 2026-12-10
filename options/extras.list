@@ -107,6 +107,6 @@ software|Utilities|gparted|GParted (partition editor)|-
 
 software|Terminal Tools|vim|Vim|-
 software|Terminal Tools|neovim|NeoVim|-
-software|Terminal|tmux|Terminal Multiplexer|-
-software|Terminal|htop|Htop|-
-software|Terminal|btop|Btop|-
+software|Terminal Tools|tmux|Terminal Multiplexer|-
+software|Terminal Tools|htop|Htop|-
+software|Terminal Tools|btop|Btop|-
